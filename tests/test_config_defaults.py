@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from jg_radar.config.loader import load_config
-from jg_radar.config.schema import FuseConfig
+from jg_radar.config.schema import FortifyConfig, FuseConfig
 
 DEFAULT_YAML = Path(__file__).resolve().parents[1] / "config" / "default.yaml"
 
@@ -49,3 +49,19 @@ def test_yaml_fuse_section_does_not_drift_from_schema(default_config):
         if getattr(default_config.fuse, field.name) != getattr(defaults, field.name)
     ]
     assert drifted == [], f"config/default.yaml 与 schema 默认值不一致：{drifted}"
+
+
+def test_yaml_fortify_section_does_not_drift_from_schema(default_config):
+    """``fortify`` 段同样逐字段比对——新加的配置最容易只写一边。"""
+    defaults = FortifyConfig()
+    drifted = [
+        (field.name, getattr(default_config.fortify, field.name), getattr(defaults, field.name))
+        for field in dataclasses.fields(FortifyConfig)
+        if getattr(default_config.fortify, field.name) != getattr(defaults, field.name)
+    ]
+    assert drifted == [], f"config/default.yaml 与 schema 默认值不一致：{drifted}"
+
+
+def test_live_fortify_stays_off_by_default(default_config):
+    """红线：模块规格发布前，配置里不许把真机发射打开。"""
+    assert default_config.fortify.allow_live_fortify is False

@@ -165,6 +165,18 @@ io:
   camera_width: 0   # 0 = 相机默认分辨率；USB 2.0 链路可先试 640
   camera_height: 0
 
+# 装甲加固决策（2027 规则 §5.2）。判据是比值，毫米数只作为占位配置。
+# 改这两个毫米值之前先确认装甲板型号——它们是 k_e 换算的分母。
+fortify:
+  a_plate_mm2: 22500.0        # 15cm×15cm 占位，等实测量替换
+  center_mm: [75.0, 75.0]     # 板面几何中心占位
+  k_u_min: 0.6                # 等价对方 ρ_E ≤ 0.70
+  r_eta_min: 2.1              # 没有对手圆时的兜底
+  hold_s: 10.0                # 条件连续满足多久才下令
+  hp_window_s: 10.0
+  hp_min_samples: 10
+  allow_live_fortify: false   # 模块规格发布前，真机不许发 0x0121
+
 diagnostics:
   ema_alpha: 0.1
   jsonl_path: ""

@@ -16,10 +16,13 @@ from typing import Callable
 from .coder import SerialFrameDecoder
 from .referee import (
     CMD_MARKING_PROGRESS,
+    CMD_MATCH_HP,
     CMD_RADAR_INFO,
     MarkingProgress,
+    MatchHp,
     RadarInfo,
     decode_marking,
+    decode_match_hp,
     decode_radar_info,
 )
 
@@ -41,6 +44,7 @@ class RefereeWorker:
         get_own_team: Callable[[], str] = lambda: "R",
         on_marking: Callable[[MarkingProgress], None] | None = None,
         on_radar_info: Callable[[RadarInfo], None] | None = None,
+        on_match_hp: Callable[[MatchHp], None] | None = None,
         warn: Callable[[str], None] | None = None,
         close: Callable[[], None] | None = None,
     ) -> None:
@@ -49,6 +53,7 @@ class RefereeWorker:
         self._get_own_team = get_own_team
         self._on_marking = on_marking
         self._on_radar_info = on_radar_info
+        self._on_match_hp = on_match_hp
         self._warn = warn or (lambda _message: None)
         self._decoder = SerialFrameDecoder(max_payload_len=200)
         self._stop = threading.Event()
@@ -56,6 +61,7 @@ class RefereeWorker:
         #: 计数：分派的命令条数与无法识别/长度不符的条数。
         self.marking_frames = 0
         self.radar_info_frames = 0
+        self.match_hp_frames = 0
         self.rejected_frames = 0
 
     # -- 生命周期 ---------------------------------------------------------
@@ -87,6 +93,8 @@ class RefereeWorker:
                 self._dispatch(decode_marking, frame, self._on_marking, own_team=True)
             elif frame.cmd_id == CMD_RADAR_INFO:
                 self._dispatch(decode_radar_info, frame, self._on_radar_info, own_team=False)
+            elif frame.cmd_id == CMD_MATCH_HP:
+                self._dispatch(decode_match_hp, frame, self._on_match_hp, own_team=False)
             else:
                 # 裁判系统上还有大量和我们无关的命令（0x0001~0x020B 等），
                 # 静默跳过，别让它们污染计数。
@@ -104,8 +112,10 @@ class RefereeWorker:
             return
         if decoder is decode_marking:
             self.marking_frames += 1
-        else:
+        elif decoder is decode_radar_info:
             self.radar_info_frames += 1
+        else:
+            self.match_hp_frames += 1
         if callback is not None:
             callback(decoded)
 

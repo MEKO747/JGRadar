@@ -108,6 +108,7 @@ class RefereeSerialLink:
             "baudrate": self.baudrate,
             "marking_frames": self.worker.marking_frames,
             "radar_info_frames": self.worker.radar_info_frames,
+            "match_hp_frames": self.worker.match_hp_frames,
             "rejected_frames": self.worker.rejected_frames,
             "write_frames": self.write_frames,
             "write_errors": self.write_errors,

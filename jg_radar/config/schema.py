@@ -365,6 +365,32 @@ class IOConfig:
 
 
 @dataclass(frozen=True)
+class FortifyConfig:
+    """装甲加固决策参数（2027 规则 §5.2：``A = 装甲板面积 × ρ²/(2+ρ)``）。
+
+    **毫米数只在这里出现**，判据全部是比值：``k_u >= k_u_min`` 或
+    ``r_eta >= r_eta_min`` 持续 ``hold_s`` 秒。装甲板一改版只改这两个占位值。
+    """
+
+    a_plate_mm2: float = 22500.0
+    """单块装甲板面积（mm²）。15cm×15cm 占位，等实测量替换。"""
+    center_mm: tuple[float, float] = (75.0, 75.0)
+    """加固圆心（装甲板坐标系，mm）。占位取板面几何中心。"""
+    k_u_min: float = 0.6
+    """己方可加固面积占比的通过线（等价对方 ρ_E ≤ 0.70）。"""
+    r_eta_min: float = 2.1
+    """没有对手圆时的兜底：累计伤害比下限。"""
+    hold_s: float = 10.0
+    """条件要连续满足多久才允许下令；一跳不满足就重置计时。"""
+    hp_window_s: float = 10.0
+    """估算 R_eta 的滑动窗口（秒）。"""
+    hp_min_samples: int = 10
+    """窗口内最少样本数，不够就返回 None（不拿半截数据下决策）。"""
+    allow_live_fortify: bool = False
+    """真机是否真的发 0x0121。默认 False：只 dry-run，模块规格没发布前不许发。"""
+
+
+@dataclass(frozen=True)
 class DiagnosticsConfig:
     ema_alpha: float = 0.1
     jsonl_path: str = ""
@@ -384,6 +410,7 @@ class RadarConfig:
     fuse: FuseConfig = dc_field(default_factory=FuseConfig)
     pipeline: PipelineConfig = dc_field(default_factory=PipelineConfig)
     io: IOConfig = dc_field(default_factory=IOConfig)
+    fortify: FortifyConfig = dc_field(default_factory=FortifyConfig)
     diagnostics: DiagnosticsConfig = dc_field(default_factory=DiagnosticsConfig)
 
     @classmethod
