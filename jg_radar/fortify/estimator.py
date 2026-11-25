@@ -13,12 +13,27 @@
 三条判据都是**无量纲比值**，毫米数只在配置里（`fortify.a_plate_mm2`、`center_mm`）——
 装甲板一改版，改配置就行，代码不动。
 
-自检：``k_e = 0.1815`` ↔ ``ρ_E = 0.70`` ↔ ``k_u = 0.595``，与规则手册里
-「``k_u ≥ 0.6`` 等价 ``ρ_E ≤ 0.70``」一致；测试把这三个数钉住。
+判据线换算成半径：``k_u = 0.6`` 恰好落在半径 **35.8946mm**（``ρ_E = 0.6965``）。
+协议里 ``armor_radius_mm`` 是整数毫米，所以实操上 **35mm 过、36mm 不过**：
+36mm 对应 ``k_u = 0.5968``，已经在 0.6 以下。别把「36mm 就放」写进任何判据。
+
+半径 ≤ 0 在协议里是「**暂无加固情报**」，不是「对方散布无穷大」——所以
+``estimate_from_circle`` 对它返回 ``None``，绝不返回 ``k_u = 1.0``（那是 fail-open：
+少判一次半径就会变成「能盖满整块板，立刻放」）。我方 ``0x020E`` 有没有区看
+``armor_active`` 位，不看半径（没有生效区域时服务器可能仍填上一次的半径）。
+
+两个方向别混：``0x0A05`` 是**对方**的圆，要反解 ``ρ_E`` 再算我们的 ``k_u``；
+``0x020E`` 是**我方**的圆，``πr²/A_plate`` 直接就是我方真实的 ``k_u``，
+只用于事后验证与论文，不要拿它走反解。
 
 ## `R_eta`（没有对手圆时的兜底）
 
-``R_eta = (对方累计掉血 / 对方存活数) / (己方累计掉血 / 己方存活数)``。
+``R_eta = (对方累计掉血 / 己方存活数) / (己方累计掉血 / 对方存活数)``。
+
+两边都除以**出手方**人数，不是挨打方：对方掉的血是我们打出来的，按我们的人数摊；
+我们掉的血是对方打出来的，按他们的人数摊。除以挨打方会把「对面掉人」放大到十几倍
+——而那恰好是最想出手的时刻，加固又不可撤销。
+
 只累加**下降沿**：回血、复活、上限变化都不算伤害。窗口滑动，
 样本不足时返回 ``None``（宁可说"不知道"，也不用半截数据下决策）。
 """
@@ -28,14 +43,21 @@ from __future__ import annotations
 from collections import deque
 from dataclasses import dataclass
 import math
-from typing import Mapping
+from typing import TYPE_CHECKING, Mapping
+
+if TYPE_CHECKING:  # pragma: no cover - 只为类型注解，运行时保持零依赖
+    from rmuc.referee import RadarInfo as RadarInfoLike
+else:  # pragma: no cover
+    RadarInfoLike = object
 
 __all__ = [
     "DamageRatio",
     "FortifyEstimate",
     "estimate_from_circle",
+    "has_active_zone",
     "k_from_circle",
     "k_from_rho",
+    "k_u_from_own_circle",
     "k_u_from_rho_e",
     "rho_from_k",
 ]
@@ -73,7 +95,10 @@ def k_u_from_rho_e(rho_e: float) -> float:
     """对方相对准确率 → 我们的可加固占比。
 
     ``ρ_own = 1/ρ_E``，代入 ``ρ²/(2+ρ)`` 化简得 ``1/(2ρ_E² + ρ_E)``。
-    ``ρ_E = 0``（对方散布无穷大）时我们的区域是整块板。
+
+    注意 ``ρ_E = 0 → 1.0`` 只是**数学极限**（对方散布无穷大），不代表「没有情报」。
+    没有情报时服务器给的是半径 0，走 ``estimate_from_circle`` 会返回 ``None``；
+    别把这个 1.0 当成「可以放」。
     """
     rho_e = float(rho_e)
     if rho_e <= 0:
@@ -95,12 +120,46 @@ class FortifyEstimate:
                 "rho_e": round(self.rho_e, 4), "k_u": round(self.k_u, 4)}
 
 
-def estimate_from_circle(radius_mm: float, a_plate_mm2: float) -> FortifyEstimate:
-    """服务器圆 → ``k_e``/``ρ_E``/``k_u``。半径 ≤ 0 视为"没有加固区"。"""
+def estimate_from_circle(radius_mm: float, a_plate_mm2: float) -> FortifyEstimate | None:
+    """**对方**的圆 → ``k_e``/``ρ_E``/``k_u``；半径 ≤ 0 返回 ``None``。
+
+    只用于 ``0x0A05``（对方装甲板的加固圆）：由对方的面积占比反解对方的 ``ρ_E``，
+    再用 ``k_u = 1/(2ρ_E²+ρ_E)`` 得到我们的可加固占比。
+
+    协议 ``0x0A05`` 字节 45 / ``0x020E`` 的语义是「0 = 暂无加固情报」，
+    不是「对方散布无穷大」。这里返回 ``None`` 而不是 ``k_u = 1.0``：
+    少判一次半径也只会得到「不知道」，不会得到「立刻放」。
+    """
+    if float(radius_mm) <= 0:
+        return None
     k_e = k_from_circle(radius_mm, a_plate_mm2)
     rho_e = rho_from_k(k_e)
     return FortifyEstimate(radius_mm=float(radius_mm), k_e=k_e, rho_e=rho_e,
                            k_u=k_u_from_rho_e(rho_e))
+
+
+def has_active_zone(info: "RadarInfoLike") -> bool:
+    """``0x020E``：此刻有没有生效中的加固区——**只看 ``armor_active`` 位**。
+
+    没有生效区域时服务器可能仍填上一次的圆心半径，拿半径判会把残留值当成正在生效的
+    加固区（``placed`` 锁存也由此判断）。
+    """
+    return bool(getattr(info, "armor_active", False))
+
+
+def k_u_from_own_circle(radius_mm: float, a_plate_mm2: float) -> float | None:
+    """**我方** ``0x020E`` 的圆 → 我方实际 ``k_u``；半径 ≤ 0 返回 ``None``。
+
+    这是直接量，不做反解：服务器按我方的 ``ρ_own`` 算出加固区面积再下发半径，
+    所以 ``πr²/A_plate`` 就是我们真实的 ``k_u``。**不要**把它喂给
+    ``estimate_from_circle``——那条路是「对方圆 → ρ_E → 我们的 k_u」，
+    套在我方圆上会二次反转，得到一个假数。
+
+    用途是事后验证和论文：圆落下去之后回读，确认服务器真按我们的估计给了面积。
+    """
+    if float(radius_mm) <= 0:
+        return None
+    return k_from_circle(radius_mm, a_plate_mm2)
 
 
 # ---------------------------------------------------------------------------
@@ -125,6 +184,9 @@ class DamageRatio:
         value = ratio.value()   # None = 样本不足
 
     只累加下降沿：``hp`` 变大（回血/复活）不计伤害，之后重新掉血才计。
+
+    ``R_eta`` 用的是**伤害**不是命中数，42mm 和 17mm 单发伤害差很多，它只是
+    「命中率之比」的代理量。阈值 2.1 加 10s 去抖能吸收一部分，但这层近似要记住。
     """
 
     def __init__(self, *, window_s: float = 10.0, min_samples: int = 5) -> None:
@@ -173,16 +235,21 @@ class DamageRatio:
 
     # -- 输出 -------------------------------------------------------------
     def value(self) -> float | None:
-        """``R_eta``；样本不足或己方没掉血时为 ``None``。"""
+        """``R_eta``；样本不足或己方没掉血时为 ``None``。
+
+        两边都除以**出手方**存活数：``d_foe`` 是我们打出来的（除以 ``alive_own``），
+        ``d_own`` 是对方打出来的（除以 ``alive_foe``）。除以挨打方会把「对面掉人」
+        放大十几倍，而那正是最想出手的时刻。
+        """
         if self._samples < self.min_samples:
             return None
         d_own = sum(event.amount for event in self._events if event.side == "own")
         d_foe = sum(event.amount for event in self._events if event.side == "foe")
         if d_own <= 0:
             return None
-        own = d_own / max(1, self._alive_own)
-        foe = d_foe / max(1, self._alive_foe)
-        return foe / own
+        our_per_shooter = d_foe / max(1, self._alive_own)
+        their_per_shooter = d_own / max(1, self._alive_foe)
+        return our_per_shooter / their_per_shooter
 
     def snapshot(self) -> dict:
         value = self.value()

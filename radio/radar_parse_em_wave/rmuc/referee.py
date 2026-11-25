@@ -28,7 +28,7 @@ CMD_MARKING_PROGRESS = 0x020C
 #: 雷达自主决策信息同步，服务器 → 雷达。
 CMD_RADAR_INFO = 0x020E
 
-#: 全场血量与伤害差，服务器 → 全体机器人（1Hz）。
+#: 全场血量与伤害差，服务器 → 全体机器人（3Hz，协议表 1-5）。
 CMD_MATCH_HP = 0x0003
 
 MARKING_LEN = 2
