@@ -30,3 +30,5 @@ uint8 engineer_status
 uint8 infantry3_status
 uint8 infantry4_status
 uint8 sentry_status
+bool armor_reported
+uint16 armor_radius_mm

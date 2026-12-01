@@ -42,7 +42,7 @@ def parse_args(argv=None):
     parser.add_argument("--referee-tx", action="store_true",
                         help=f"按 {DEFAULT_RATE_HZ:g}Hz 把融合结果发成 0x0305（雷达→服务器→选手端）")
     parser.add_argument("--referee-serial", default="",
-                        help="裁判系统串口（读 0x020C/0x020E + 写 0x0305，同一个 fd）；"
+                        help="裁判系统串口（读 0x0003/0x020C/0x020E，启用时同口写 0x0305）；"
                              "不填则只统计不发送")
     parser.add_argument("--referee-level", action="store_true",
                         help="用 0x020E 的加密等级驱动解调等级，并在变化时重发 /rmuc/demod_config")
@@ -103,7 +103,7 @@ def _build_referee_tx(args, writer):
 
 
 def _open_referee_link(args, bridge):
-    """裁判串口归 runner：**一个 fd** 同时负责读 0x020C/0x020E 和写 0x0305。
+    """裁判串口归 runner：同一个 fd 负责裁判数据读写。
 
     两个进程抢同一个串口在物理上不成立（读走字节、写没有同步），所以联合启动
     时接收节点完全不碰串口，只订阅 /rmuc/demod_config。
@@ -129,6 +129,7 @@ def _open_referee_link(args, bridge):
         args.referee_baud,
         on_marking=on_marking,
         on_radar_info=on_radar_info,
+        on_match_hp=bridge.publish_match_hp,
         get_own_team=own_team,
         warn=lambda message: print(json.dumps({"referee_serial_warning": message},
                                               ensure_ascii=False), flush=True),
@@ -244,26 +245,21 @@ def main(argv=None):
     try:
         level_text = args.interference_level or ("external" if args.referee_level else "1")
         level = None if level_text == "external" else int(level_text)
-        bridge = RadioBridge(adapter, interference_level=level)
+        bridge = RadioBridge(adapter, interference_level=level, fortify_config=cfg.fortify)
         if args.out:
             sink = JsonlSink(args.out)
+        if args.referee_serial:
+            try:
+                referee_link = _open_referee_link(args, bridge)
+            except Exception as exc:
+                key = "referee_tx_error" if args.referee_tx else "referee_serial_warning"
+                print(json.dumps({key: str(exc), "serial": args.referee_serial,
+                                  "mode": "dry_run"}, ensure_ascii=False), flush=True)
         if args.referee_tx:
-            link = None
-            if args.referee_serial:
-                _referee_package_path()
+            if referee_link is not None:
                 from rmuc.referee_frame import RadarPositionWriter
 
-                try:
-                    link = _open_referee_link(args, bridge)
-                    referee_link = link
-                    referee_writer = RadarPositionWriter(write=link.write)
-                except Exception as exc:
-                    link = None
-                    referee_link = None
-                    referee_writer = None
-                    print(json.dumps({"referee_tx_error": str(exc),
-                                      "serial": args.referee_serial,
-                                      "mode": "dry_run"}, ensure_ascii=False), flush=True)
+                referee_writer = RadarPositionWriter(write=referee_link.write)
             referee, referee_writer = _build_referee_tx(args, writer=referee_writer)
             if args.referee_log:
                 referee_log = open(args.referee_log, "a", encoding="utf-8")
@@ -293,7 +289,8 @@ def main(argv=None):
                           "rejected_radio_frames": adapter.rejected_frames,
                           "active_sources": active,
                           "tier_share": stage_b.publisher.tier_share(),
-                    "interference_level": bridge.level_snapshot()}
+                          "interference_level": bridge.level_snapshot(),
+                          "fortify": bridge.status_snapshot(now=now)["fortify"]}
                 if referee is not None:
                     report["referee_tx"] = referee.snapshot()
                 print(json.dumps(report, ensure_ascii=False), flush=True)
@@ -305,6 +302,10 @@ def main(argv=None):
             iterator.close()
         elif loop is not None:
             loop.source.close()
+        if referee_link is not None:
+            referee_link.stop()
+            print(json.dumps({"referee_serial_final": referee_link.snapshot()},
+                             ensure_ascii=False), flush=True)
         if bridge is not None:
             bridge.close()
         if sink is not None:
@@ -313,10 +314,6 @@ def main(argv=None):
             referee_log.close()
         if referee_writer is not None:
             referee_writer.close()
-        if referee_link is not None:
-            referee_link.stop()
-            print(json.dumps({"referee_serial_final": referee_link.snapshot()},
-                             ensure_ascii=False), flush=True)
         if referee is not None:
             print(json.dumps({"referee_tx_final": referee.snapshot(),
                               "referee_session": referee_session}, ensure_ascii=False),

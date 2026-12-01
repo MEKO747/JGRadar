@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import (
     dataclass,
     field as dc_field,
@@ -55,7 +56,7 @@ def _coerce(tp: Any, value: Any, path: str) -> Any:
         return dict(value)
 
     # Optional[X] → Union[X, None]
-    if origin is not None and type(None) in getattr(tp, "__args__", ()):
+    if type(None) in getattr(tp, "__args__", ()):
         if value is None:
             return None
         inner = [a for a in tp.__args__ if a is not type(None)][0]
@@ -366,28 +367,46 @@ class IOConfig:
 
 @dataclass(frozen=True)
 class FortifyConfig:
-    """装甲加固决策参数（2027 规则 §5.2：``A = 装甲板面积 × ρ²/(2+ρ)``）。
+    """加固估算参数。名义面积和掉血比均不能单独放行首开。"""
 
-    **毫米数只在这里出现**，判据全部是比值：``k_u >= k_u_min`` 或
-    ``r_eta >= r_eta_min`` 持续 ``hold_s`` 秒。装甲板一改版只改这两个占位值。
-    """
-
-    a_plate_mm2: float = 22500.0
-    """单块装甲板面积（mm²）。15cm×15cm 占位，等实测量替换。"""
-    center_mm: tuple[float, float] = (75.0, 75.0)
-    """加固圆心（装甲板坐标系，mm）。占位取板面几何中心。"""
+    a_plate_mm2: float | None = None
+    """裁判公式使用的基准板面积（mm²）。留空时用有效受击面的矩形面积。"""
+    plate_size_mm: tuple[float, float] | None = None
+    """矩形有效受击面的宽和高（mm）。未知时不选圆心或判断实际覆盖。"""
+    center_mm: tuple[float, float] | None = None
+    """兼容旧配置。候选圆心由 plate_size_mm 计算。"""
     k_u_min: float = 0.6
-    """己方可加固面积占比的通过线（等价对方 ρ_E ≤ 0.70）。"""
-    r_eta_min: float = 2.1
-    """没有对手圆时的兜底：累计伤害比下限。"""
+    """名义面积占比的观察线。"""
+    r_eta_min: float | None = None
+    """兼容旧配置。掉血比仅用于诊断，任何值都不参与加固触发。"""
     hold_s: float = 10.0
-    """条件要连续满足多久才允许下令；一跳不满足就重置计时。"""
+    """面积判定连续成立的时间（秒），0 关闭去抖。"""
     hp_window_s: float = 10.0
-    """估算 R_eta 的滑动窗口（秒）。"""
+    """掉血比诊断的滑动窗口（秒）。"""
     hp_min_samples: int = 10
-    """窗口内最少样本数，不够就返回 None（不拿半截数据下决策）。"""
+    """掉血比诊断要求窗口内每侧至少有这么多条样本。"""
     allow_live_fortify: bool = False
-    """真机是否真的发 0x0121。默认 False：只 dry-run，模块规格没发布前不许发。"""
+    """预留给未来的真机发送流程，当前入口尚未发送 0x0121。"""
+
+    def __post_init__(self) -> None:
+        plate = self.a_plate_mm2
+        if plate is not None and (not isinstance(plate, (int, float))
+                                  or isinstance(plate, bool) or not math.isfinite(plate) or plate <= 0):
+            raise ConfigError("fortify.a_plate_mm2 必须为空或有限的正数")
+        size = self.plate_size_mm
+        if size is not None and (len(size) != 2 or any(
+            not isinstance(length, (int, float)) or isinstance(length, bool)
+            or not math.isfinite(length) or length <= 0 for length in size
+        ) or not 0 < math.prod(size) < math.inf):
+            raise ConfigError("fortify.plate_size_mm 必须为空或一组有效的正数宽高")
+        if not 0.0 <= self.k_u_min <= 1.0:
+            raise ConfigError("fortify.k_u_min 必须在 [0, 1] 内")
+        if not math.isfinite(self.hold_s) or self.hold_s < 0:
+            raise ConfigError("fortify.hold_s 必须为有限的非负数")
+        if not math.isfinite(self.hp_window_s) or self.hp_window_s <= 0:
+            raise ConfigError("fortify.hp_window_s 必须为有限的正数")
+        if self.hp_min_samples < 2:
+            raise ConfigError("fortify.hp_min_samples 至少为 2")
 
 
 @dataclass(frozen=True)
