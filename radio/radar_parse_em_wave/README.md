@@ -93,6 +93,8 @@ JGRadar 在己方为红方时将 `hero` 映射到 `B1`，己方为蓝方时映�
 
 ### 解调配置
 
+赛场节点使用[无界面接收流图](grc/RMUC2026_NanoSDR_RX.grc)。信息波经 259 kHz 截止、12 kHz 过渡带的低通滤波和干扰抵消后，对相邻 IQ 样本做共轭乘积，在四分之一符号窗内求和再取相角。鉴频输出经归一化、限幅和根升余弦滤波后进入符号同步。
+
 - `team` 填己方 `red` 或 `blue`。己方为红方时，红方基座的官方发射源播发蓝方坐标。
 - `interference_level` 填 `1`、`2` 或 `3`。1、2 级发布干扰波密钥，3 级同时发布信息波业务包。使用 2026 裁判系统 `0x020E` 的 `radar_info` 时，用 `(radar_info >> 3) & 0x03` 提取己方加密等级，确认有效后再发送。
 - 接收节点启动默认红方 1 级。JGRadar 的固定等级模式每秒发送配置。裁判系统节点负责配置时，给 JGRadar 传入 `--interference-level external`，由外部节点持续发布当前有效配置。
@@ -108,7 +110,7 @@ ros2 topic pub --rate 1 /rmuc/demod_config radar_parse_em_wave/msg/RadarParseEmW
 在已安装 ROS 2 Jazzy 的 Ubuntu 24.04 主机上，先补齐构建和接收依赖：
 
 ```bash
-sudo apt install build-essential cmake gnuradio libiio-utils python3-zmq \
+sudo apt install build-essential cmake gnuradio libiio-utils python3-serial python3-zmq \
   python3-colcon-common-extensions ros-jazzy-rclpy ros-jazzy-std-msgs \
   ros-jazzy-ament-index-python ros-jazzy-ament-cmake-python \
   ros-jazzy-rosidl-default-generators ros-jazzy-rosidl-default-runtime

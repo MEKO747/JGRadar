@@ -462,17 +462,17 @@ blocks:
     - 1844.0
     rotation: 0
     state: enabled
-- name: rx_info_gaussian_filter
+- name: rx_info_symbol_filter
   id: fir_filter_xxx
   parameters:
     affinity: ''
     alias: ''
-    comment: Information Gaussian match.
+    comment: Shape the discriminator output at the symbol rate before timing recovery.
     decim: '1'
     maxoutbuf: '0'
     minoutbuf: '0'
     samp_delay: '0'
-    taps: firdes.gaussian(1.0, sps, bt, int(3*sps) + 1)
+    taps: firdes.root_raised_cosine(1.0, samp_rate, samp_rate/sps, 1.0, int(3*sps) + 1)
     type: fff
   states:
     bus_sink: false
@@ -483,22 +483,51 @@ blocks:
     - 1844.0
     rotation: 0
     state: enabled
-- name: rx_info_quad_demod
-  id: analog_quadrature_demod_cf
+- name: rx_info_diff_phasor
+  id: digital_diff_phasor_cc
   parameters:
-    affinity: ''
-    alias: ''
-    comment: Info FM discriminator.
-    gain: 1/(2*3.141592653589793*((rx_info_bw/2)-(samp_rate/sps))/samp_rate)
-    maxoutbuf: '0'
-    minoutbuf: '0'
+    comment: Adjacent-sample conjugate product, retaining phase and amplitude.
   states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
     coordinate:
     - 1680
     - 1852.0
+    rotation: 0
+    state: enabled
+- name: rx_info_phasor_sum
+  id: fir_filter_xxx
+  parameters:
+    comment: Sum over a quarter symbol before taking the angle. Scale cancels in arg().
+    decim: '1'
+    samp_delay: '0'
+    taps: '[1.0] * max(1, sps // 4)'
+    type: ccf
+  states:
+    coordinate:
+    - 1840
+    - 1852.0
+    rotation: 0
+    state: enabled
+- name: rx_info_phase
+  id: blocks_complex_to_arg
+  parameters:
+    vlen: '1'
+  states:
+    coordinate:
+    - 2032
+    - 1852.0
+    rotation: 0
+    state: enabled
+- name: rx_info_demod_gain
+  id: blocks_multiply_const_vxx
+  parameters:
+    comment: Normalize phase increment by the nominal GFSK deviation.
+    const: 1/(2*3.141592653589793*((rx_info_bw/2)-(samp_rate/sps))/samp_rate)
+    type: float
+    vlen: '1'
+  states:
+    coordinate:
+    - 2032
+    - 1940.0
     rotation: 0
     state: enabled
 - name: rx_info_symbol_sync
@@ -1257,7 +1286,19 @@ connections:
   - '0'
 - - rx_info_agc
   - '0'
-  - rx_info_quad_demod
+  - rx_info_diff_phasor
+  - '0'
+- - rx_info_diff_phasor
+  - '0'
+  - rx_info_phasor_sum
+  - '0'
+- - rx_info_phasor_sum
+  - '0'
+  - rx_info_phase
+  - '0'
+- - rx_info_phase
+  - '0'
+  - rx_info_demod_gain
   - '0'
 - - rx_info_bit_slicer
   - '0'
@@ -1285,13 +1326,13 @@ connections:
   - '0'
 - - rx_info_demod_rail
   - '0'
-  - rx_info_gaussian_filter
+  - rx_info_symbol_filter
   - '0'
-- - rx_info_gaussian_filter
+- - rx_info_symbol_filter
   - '0'
   - rx_info_symbol_sync
   - '0'
-- - rx_info_quad_demod
+- - rx_info_demod_gain
   - '0'
   - rx_info_demod_rail
   - '0'
