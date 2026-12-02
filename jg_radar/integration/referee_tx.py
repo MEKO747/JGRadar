@@ -365,7 +365,8 @@ class RobotPositionSender:
         if result is True:
             return True, None
         # 回调自己记了原因（拔线/超时）就带上来，比一句"失败了"有用得多
-        detail = getattr(self._send, "last_error", None)
+        detail = getattr(self._send, "last_error", None) or getattr(
+            getattr(self._send, "__self__", None), "last_write_error", None)
         if detail:
             return False, str(detail)
         if result is None:

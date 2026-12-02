@@ -39,7 +39,7 @@ def wait_for(predicate, timeout: float = 3.0) -> bool:
     return False
 
 
-def read_available(fd: int, timeout: float = 3.0) -> bytes:
+def read_available(fd: int, timeout: float = 3.0, *, min_bytes: int = 1) -> bytes:
     os.set_blocking(fd, False)
     data = b""
     deadline = time.monotonic() + timeout
@@ -51,7 +51,7 @@ def read_available(fd: int, timeout: float = 3.0) -> bytes:
             continue
         if chunk:
             data += chunk
-            if data:
+            if len(data) >= min_bytes:
                 break
     return data
 
@@ -83,6 +83,60 @@ def test_same_fd_reads_referee_frames_and_writes_0x0305():
         link.stop()
         os.close(master)
         os.close(slave)
+
+
+def test_2027_key_reporting_and_position_share_sequence_and_serial_port():
+    from rmuc.referee import RadarKeyReporter
+
+    now = [100.0]
+    master, slave = pty.openpty()
+    link = RefereeSerialLink(os.ttyname(slave))
+    reporter = RadarKeyReporter(own_team="blue", send=link.send, clock=lambda: now[0])
+    try:
+        assert not reporter.report("AbC123")
+        link.start()
+        reporter.set_match_active(True)
+        assert not reporter.report("Ab!123")
+        assert reporter.report("AbC123")
+        assert link.send_position(PAYLOAD)
+        now[0] = 109.9
+        reporter.set_match_active(True)
+        assert not reporter.report("CdE456")
+        now[0] = 110.0
+        assert not reporter.report("AbC123")
+        assert reporter.report("CdE456")
+        now[0] = 120.0
+        assert not reporter.report("New456")  # match status has expired
+        reporter.set_match_active(False)
+        reporter.set_match_active(True)
+        assert reporter.report("CdE456")  # the new round may reuse a value
+        data = read_available(master, min_bytes=3 * (19 + 9) + (48 + 9))
+        frames = SerialFrameDecoder().feed(data)
+        assert [frame.cmd_id for frame in frames] == [0x0301, 0x0305, 0x0301, 0x0301]
+        assert [frame.payload for frame in frames] == [
+            bytes.fromhex("21016d0080800002") + b"AbC123" + bytes(5),
+            PAYLOAD,
+            bytes.fromhex("21016d0080800002") + b"CdE456" + bytes(5),
+            bytes.fromhex("21016d0080800002") + b"CdE456" + bytes(5),
+        ]
+        assert [data[index] for index in (3, 31, 88, 116)] == [0, 1, 2, 3]
+    finally:
+        link.stop()
+        os.close(master)
+        os.close(slave)
+
+
+def test_match_status_dispatched_only_when_length_and_competition_are_valid():
+    from rmuc.referee_worker import RefereeWorker
+
+    statuses = []
+    worker = RefereeWorker(read=lambda: b"", on_match_active=statuses.append)
+    worker.feed(build_frame(0x0001, b"\x41"))
+    worker.feed(build_frame(0x0001, b"\x41" + bytes(10)))
+    worker.feed(build_frame(0x0001, b"\x51" + bytes(10)))
+    worker.feed(build_frame(0x0001, b"\x42" + bytes(10)))
+    assert statuses == [True, False, False]
+    assert worker.rejected_frames == 1
 
 
 def test_unplugged_cable_reports_failure_instead_of_raising():
@@ -130,7 +184,7 @@ def test_level_change_from_0x020e_is_published_once_through_the_runner_wiring():
     master, slave = pty.openpty()
     bridge = FakeBridge()
     args = SimpleNamespace(referee_serial=os.ttyname(slave), referee_baud=115_200,
-                           referee_level=True, team="red")
+                           referee_level=True, referee_verify_key=False, team="red")
     link = _open_referee_link(args, bridge)
     try:
         os.write(master, radar_info_frame(3))

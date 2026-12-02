@@ -36,9 +36,9 @@ RX_PACKET_TOPICS = {
 """业务包发布话题。topic 片段不能以数字开头，因此加 packet_ 前缀。"""
 
 class RadarParseEmWaveRos2Bridge(Node):
-    def __init__(self):
+    def __init__(self, *, team: Team = Team.RED):
         super().__init__("radar_parse_em_wave_node")
-        self.demod_config = DemodConfig()
+        self.demod_config = DemodConfig(team=team)
 
         self._demod_sub = self.create_subscription(
             RadarParseEmWaveDemodConfig,
@@ -177,6 +177,7 @@ class RadarParseEmWaveRos2Bridge(Node):
             msg.remain_coins = self._uint16(field.get("remain_coins"))
             msg.total_coins = self._uint16(field.get("total_coins"))
             msg.status_flags = self._uint32(field.get("status_flags"))
+            msg.terrain_flags = self._uint32(field.get("terrain_flags"))
             return msg
 
         if command == "0x0A05":
@@ -215,7 +216,7 @@ class RadarParseEmWaveRos2Bridge(Node):
             setattr(msg, y_attr, int(position.get("y", 0)))
 
     def _fill_buff_msg(self, msg: RadarParseEmWave0A05RobotBuff, decoded: dict) -> None:
-        """填充 V2 版 0x0A05 增益、哨兵姿态和主要状态消息。"""
+        """填充增益、主要状态和 2027 装甲加固区域。"""
         buffs = decoded.get("buffs", {})
         prefix_map = {
             "hero": "hero",
@@ -239,6 +240,10 @@ class RadarParseEmWaveRos2Bridge(Node):
         msg.infantry3_status = self._uint8(statuses.get("inf3"))
         msg.infantry4_status = self._uint8(statuses.get("inf4"))
         msg.sentry_status = self._uint8(statuses.get("sentry"))
+        armor = decoded.get("armor", {})
+        msg.armor_center_x_mm = self._uint16(armor.get("x_mm"))
+        msg.armor_center_y_mm = self._uint16(armor.get("y_mm"))
+        msg.armor_radius_mm = self._uint16(armor.get("radius_mm"))
 
     @staticmethod
     def _uint8(value) -> int:

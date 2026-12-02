@@ -41,6 +41,7 @@ class RadioBridge:
     def __init__(self, adapter: RadioAdapter, *, interference_level: int | None):
         self.adapter = adapter
         self._config: tuple[str, int] | None = None
+        self.on_key = None
         self.context = Context()
         rclpy.init(context=self.context)
         self.node = Node("jg_radar_radio_bridge", context=self.context,
@@ -97,7 +98,7 @@ class RadioBridge:
             return False
         if self._level_sync.level == level:
             return False
-        self._config = (self.adapter.team, level)
+        self._apply_config((self.adapter.team, level))
         return self._level_sync.set(level)
 
     def level_snapshot(self) -> dict:
@@ -126,7 +127,9 @@ class RadioBridge:
         level = msg.interference_level
         if team is None or level not in (1, 2, 3):
             return
-        config = team, level
+        self._apply_config((team, level))
+
+    def _apply_config(self, config: tuple[str, int]) -> None:
         if config != self._config:
             self.adapter.clear()
             self._config = config
@@ -160,7 +163,10 @@ class RadioBridge:
                     name: getattr(msg, name) for name in msg.get_fields_and_field_types()
                     if name != "header"
                 }
-                self.adapter.status(kind, data, received_at=now, message_age_s=age)
+                accepted = self.adapter.status(kind, data, received_at=now, message_age_s=age)
+                on_key = self.on_key
+                if accepted and kind == "password" and on_key is not None:
+                    on_key(msg.key)
             except ValueError as exc:
                 self._warn(exc)
         return receive

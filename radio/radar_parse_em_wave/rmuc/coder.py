@@ -318,6 +318,8 @@ class BusinessDecoder:
             return handler(frame.payload, version)
 
         if frame.cmd_id == CMD_INTERFERENCE_KEY:
+            if version == PROTOCOL_2027 and not frame.payload.isalnum():
+                return None
             return {
                 "cmd": "0x0A06",
                 "protocol": version,

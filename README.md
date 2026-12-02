@@ -12,4 +12,4 @@ bash tools/build_radio.sh
 bash tools/start_radio_vision.sh red --no-rx --check
 ```
 
-完整运行需要 GNU Radio、ROS 2、实际相机标定和模型。接收包使用 RMUC 2026 协议。
+完整运行需要 GNU Radio、ROS 2、实际相机标定和模型。接收包默认使用 RMUC 2027 业务协议，回放 2026 录制时可指定 `--protocol 2026`。现有 GNU Radio 流图使用 2026 射频参数。

@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from jg_radar.config.loader import load_config
-from jg_radar.integration.game_radio import POSITION_SLOTS, PROTOCOL, RadioAdapter
+from jg_radar.integration.game_radio import DEFAULT_PROTOCOL, PROTOCOL_ROLES, RadioAdapter
 from jg_radar.integration.referee_tx import DEFAULT_RATE_HZ
 from jg_radar.io.sink import JsonlSink
 from jg_radar.pipeline.build import build_loop, build_stage_b
@@ -28,6 +28,8 @@ from jg_radar.types import FIELD_MAX_X_CM, FIELD_MAX_Y_CM
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--team", choices=("red", "blue"), required=True, help="own team")
+    parser.add_argument("--protocol", choices=tuple(PROTOCOL_ROLES), default=DEFAULT_PROTOCOL,
+                        help="无线接收协议版本，默认 2027")
     parser.add_argument("--config", action="append", default=[], help="vision YAML; repeat to overlay")
     parser.add_argument("--radio-frame", choices=("red_field", "own_team"), default="red_field")
     parser.add_argument("--interference-level", choices=("1", "2", "3", "external"), default=None,
@@ -42,10 +44,11 @@ def parse_args(argv=None):
     parser.add_argument("--referee-tx", action="store_true",
                         help=f"按 {DEFAULT_RATE_HZ:g}Hz 把融合结果发成 0x0305（雷达→服务器→选手端）")
     parser.add_argument("--referee-serial", default="",
-                        help="裁判系统串口（读 0x020C/0x020E + 写 0x0305，同一个 fd）；"
-                             "不填则只统计不发送")
+                        help="裁判系统串口，供状态读取、坐标上报和密钥验证共用")
     parser.add_argument("--referee-level", action="store_true",
                         help="用 0x020E 的加密等级驱动解调等级，并在变化时重发 /rmuc/demod_config")
+    parser.add_argument("--referee-verify-key", action="store_true",
+                        help="比赛中按 2027 协议向裁判服务器验证无线链路收到的密钥")
     parser.add_argument("--referee-baud", type=int, default=115200)
     parser.add_argument("--referee-rate-hz", type=float, default=DEFAULT_RATE_HZ,
                         help="发送频率，默认值取自 referee_tx.DEFAULT_RATE_HZ；协议上限 5Hz，写大了会被夹到 5")
@@ -63,6 +66,10 @@ def parse_args(argv=None):
         parser.error("--seconds must be finite and nonnegative")
     if not math.isfinite(args.input_latency) or args.input_latency < 0:
         parser.error("--input-latency must be finite and nonnegative")
+    if (args.referee_level or args.referee_verify_key) and not args.referee_serial:
+        parser.error("--referee-level and --referee-verify-key require --referee-serial")
+    if args.referee_verify_key and args.protocol != "2027":
+        parser.error("--referee-verify-key requires --protocol 2027")
     if not args.config and not args.radio_only and not args.check:
         parser.error("live vision requires --config with real camera calibration and models")
     return args
@@ -103,7 +110,7 @@ def _build_referee_tx(args, writer):
 
 
 def _open_referee_link(args, bridge):
-    """裁判串口归 runner：**一个 fd** 同时负责读 0x020C/0x020E 和写 0x0305。
+    """裁判串口归 runner，同一 fd 用来读状态、写坐标和密钥验证。
 
     两个进程抢同一个串口在物理上不成立（读走字节、写没有同步），所以联合启动
     时接收节点完全不碰串口，只订阅 /rmuc/demod_config。
@@ -111,6 +118,7 @@ def _open_referee_link(args, bridge):
     if not args.referee_serial:
         return None
     _referee_package_path()
+    from rmuc.referee import RadarKeyReporter
     from rmuc.referee_link import RefereeSerialLink
 
     own_team = lambda: args.team[:1].upper()  # noqa: E731
@@ -124,15 +132,22 @@ def _open_referee_link(args, bridge):
         if args.referee_level:
             bridge.set_level(info.encryption_level)
 
+    reporter = None
+    if args.referee_verify_key:
+        reporter = RadarKeyReporter(own_team=args.team,
+                                    send=lambda cmd, payload: link.send(cmd, payload))
     link = RefereeSerialLink(
         args.referee_serial,
         args.referee_baud,
         on_marking=on_marking,
         on_radar_info=on_radar_info,
+        on_match_active=reporter.set_match_active if reporter is not None else None,
         get_own_team=own_team,
         warn=lambda message: print(json.dumps({"referee_serial_warning": message},
                                               ensure_ascii=False), flush=True),
     )
+    if reporter is not None:
+        bridge.on_key = reporter.report
     link.start()
     return link
 
@@ -181,9 +196,10 @@ def main(argv=None):
     paths = [ROOT / "config/default.yaml", *args.config]
     cfg = load_config(*paths)
     if (cfg.field.size_x_cm, cfg.field.size_y_cm) != (FIELD_MAX_X_CM, FIELD_MAX_Y_CM):
-        raise ValueError("RMUC 2026 radio adapter requires a 2800 x 1500 cm field")
-    if not all(side + role in cfg.slot_names() for side in ("R", "B") for role, _ in POSITION_SLOTS):
-        raise ValueError("radio position slots require both sides and roles 1,2,3,4,6,7")
+        raise ValueError("RMUC radio adapter requires a 2800 x 1500 cm field")
+    roles = PROTOCOL_ROLES[args.protocol]
+    if not all(side + role in cfg.slot_names() for side in ("R", "B") for role in roles):
+        raise ValueError(f"radio position slots require both sides and roles {', '.join(roles)}")
     # Keep ROS optional for all existing vision-only tools.
     try:
         from jg_radar.integration.ros_radio import RadioBridge
@@ -206,9 +222,10 @@ def main(argv=None):
                 "stale_after_s": args.referee_stale_after,
             }
         print(json.dumps({"ros_messages": "ready", "team": args.team,
-                          "protocol": PROTOCOL, "radio_frame": args.radio_frame,
+                          "protocol": f"rmuc_{args.protocol}", "radio_frame": args.radio_frame,
                           "interference_level": args.interference_level or (
                               "external" if args.referee_level else "1"),
+                          "referee_verify_key": args.referee_verify_key,
                           "referee_tx": referee,
                           "vision_configs": [str(p) for p in paths]}, ensure_ascii=False))
         return 0
@@ -224,7 +241,7 @@ def main(argv=None):
         cfg = replace(cfg, io=replace(cfg.io, frame_source="camera"))
         loop = build_loop(cfg, threaded=True)
         stage_b = loop.stage_b
-    adapter = RadioAdapter(stage_b.buffer, team=args.team,
+    adapter = RadioAdapter(stage_b.buffer, team=args.team, protocol=args.protocol,
                            coordinate_frame=args.radio_frame, input_latency_s=args.input_latency)
     stop = threading.Event()
     previous_signals = {sig: signal.signal(sig, lambda *_: stop.set())
@@ -247,23 +264,15 @@ def main(argv=None):
         bridge = RadioBridge(adapter, interference_level=level)
         if args.out:
             sink = JsonlSink(args.out)
+        if args.referee_serial:
+            try:
+                referee_link = _open_referee_link(args, bridge)
+                referee_writer = referee_link.send_position
+            except OSError as exc:
+                print(json.dumps({"referee_serial_error": str(exc),
+                                  "serial": args.referee_serial,
+                                  "mode": "dry_run"}, ensure_ascii=False), flush=True)
         if args.referee_tx:
-            link = None
-            if args.referee_serial:
-                _referee_package_path()
-                from rmuc.referee_frame import RadarPositionWriter
-
-                try:
-                    link = _open_referee_link(args, bridge)
-                    referee_link = link
-                    referee_writer = RadarPositionWriter(write=link.write)
-                except Exception as exc:
-                    link = None
-                    referee_link = None
-                    referee_writer = None
-                    print(json.dumps({"referee_tx_error": str(exc),
-                                      "serial": args.referee_serial,
-                                      "mode": "dry_run"}, ensure_ascii=False), flush=True)
             referee, referee_writer = _build_referee_tx(args, writer=referee_writer)
             if args.referee_log:
                 referee_log = open(args.referee_log, "a", encoding="utf-8")
@@ -305,18 +314,17 @@ def main(argv=None):
             iterator.close()
         elif loop is not None:
             loop.source.close()
+        if referee_link is not None:
+            bridge.on_key = None
+            referee_link.stop()
+            print(json.dumps({"referee_serial_final": referee_link.snapshot()},
+                             ensure_ascii=False), flush=True)
         if bridge is not None:
             bridge.close()
         if sink is not None:
             sink.close()
         if referee_log is not None:
             referee_log.close()
-        if referee_writer is not None:
-            referee_writer.close()
-        if referee_link is not None:
-            referee_link.stop()
-            print(json.dumps({"referee_serial_final": referee_link.snapshot()},
-                             ensure_ascii=False), flush=True)
         if referee is not None:
             print(json.dumps({"referee_tx_final": referee.snapshot(),
                               "referee_session": referee_session}, ensure_ascii=False),

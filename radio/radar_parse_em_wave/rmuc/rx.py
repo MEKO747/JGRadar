@@ -6,7 +6,9 @@ import threading
 import zmq
 
 from .coder import PROTOCOL_AUTO, AirFrameDecoder, BusinessDecoder, SerialFrameDecoder
-from .constants import LOCAL_HOST, RX_INFO_DEFAULT_PORT, RX_INTERFERE_DEFAULT_PORT, WaveType
+from .constants import (
+    CMD_INTERFERENCE_KEY, LOCAL_HOST, RX_INFO_DEFAULT_PORT, RX_INTERFERE_DEFAULT_PORT, WaveType,
+)
 from .state import DemodConfig
 
 
@@ -69,6 +71,8 @@ class RxWorker:
 
                     for payload in air[wave].feed_unpacked_bytes(bits):
                         for frame in serial[wave].feed(payload):
+                            if (frame.cmd_id == CMD_INTERFERENCE_KEY) != (wave is WaveType.INTERFERE):
+                                continue
                             decoded = BusinessDecoder.decode(frame, protocol=self._protocol)
                             if decoded is not None and config == self._get_config():
                                 self._publish(decoded)

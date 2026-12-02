@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""RMUC2026-NC 规则常量与工程端口配置。"""
+"""无线业务命令、端口以及赛场接收机采用的 2026 射频参数。"""
 
 from enum import Enum
 
@@ -44,7 +44,7 @@ CMD_FIELD_STATUS = 0x0A04
 CMD_ROBOT_BUFF = 0x0A05
 CMD_INTERFERENCE_KEY = 0x0A06
 
-# 官方广播源频点和带宽。
+# 2026 官方广播源频点和带宽，供 2027 业务协议的软件联调使用。
 RF_PROFILES = {
     Team.RED: {
         WaveType.INFO: {

@@ -20,13 +20,25 @@
 from __future__ import annotations
 
 import struct
+import time
 from dataclasses import dataclass
+from threading import Lock
+from typing import Callable
 
 #: 标记进度（易伤/特殊标识）位图，服务器 → 雷达。
 CMD_MARKING_PROGRESS = 0x020C
 
 #: 雷达自主决策信息同步，服务器 → 雷达。
 CMD_RADAR_INFO = 0x020E
+
+CMD_GAME_STATUS = 0x0001
+CMD_ROBOT_INTERACTION = 0x0301
+RADAR_DECISION = 0x0121
+REFEREE_SERVER = 0x8080
+RADAR_IDS = {"red": 9, "blue": 109}
+KEY_VERIFY_COOLDOWN_S = 10.0
+# 比赛状态每秒下发一次，允许漏收一帧。
+MATCH_STATUS_MAX_AGE_S = 2.5
 
 MARKING_LEN = 2
 RADAR_INFO_LEN = 8
@@ -171,3 +183,42 @@ DECODERS = {
     CMD_MARKING_PROGRESS: decode_marking,
     CMD_RADAR_INFO: decode_radar_info,
 }
+
+
+class RadarKeyReporter:
+    """比赛中经 0x0301/0x0121 向服务器验证收到的赛事密钥。"""
+
+    def __init__(self, *, own_team: str, send: Callable[[int, bytes], bool],
+                 clock: Callable[[], float] = time.monotonic) -> None:
+        self._radar_id = RADAR_IDS[own_team]
+        self._send = send
+        self._clock = clock
+        self._lock = Lock()
+        self._last_match_status = None
+        self._last_key = None
+        self._next_attempt = float("-inf")
+
+    def set_match_active(self, active: bool) -> None:
+        with self._lock:
+            self._last_match_status = self._clock() if active else None
+            if not active:
+                self._last_key = None
+                self._next_attempt = float("-inf")
+
+    def report(self, key: str) -> bool:
+        if len(key) != 6 or not key.isascii() or not key.isalnum():
+            return False
+        with self._lock:
+            now = self._clock()
+            if (self._last_match_status is None
+                    or now - self._last_match_status > MATCH_STATUS_MAX_AGE_S
+                    or now < self._next_attempt or key == self._last_key):
+                return False
+            # 两个自主决策计数和区域坐标均为 0，本帧仅请求密钥验证（类型 2）。
+            payload = struct.pack("<HHHBB6sBHH", RADAR_DECISION, self._radar_id,
+                                  REFEREE_SERVER, 0, 2, key.encode("ascii"), 0, 0, 0)
+            written = self._send(CMD_ROBOT_INTERACTION, payload)
+            if written:
+                self._last_key = key
+                self._next_attempt = self._clock() + KEY_VERIFY_COOLDOWN_S
+            return written
