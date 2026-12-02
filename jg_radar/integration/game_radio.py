@@ -1,4 +1,4 @@
-"""Convert RMUC 2026 receiver packets into JGRadar samples and status."""
+"""Convert RMUC receiver packets into JGRadar samples and status."""
 from __future__ import annotations
 
 import math
@@ -12,15 +12,19 @@ POSITION_SLOTS = (
     ("1", "hero"), ("2", "engineer"), ("3", "infantry3"),
     ("4", "infantry4"), ("6", "aerial"), ("7", "sentry"),
 )
-PROTOCOL = "rmuc_2026"
+DEFAULT_PROTOCOL = "2027"
+PROTOCOL_ROLES = {"2026": "123467", "2027": "1347"}
 
 
 class RadioAdapter:
     def __init__(self, buffer: LatestValueBuffer, *, team: str,
+                 protocol: str = DEFAULT_PROTOCOL,
                  coordinate_frame: str = "red_field", input_latency_s: float = 0.0,
                  max_message_age_s: float = 0.5, status_ttl_s: float = 1.0):
         if team not in ("red", "blue"):
             raise ValueError("team must be red or blue (own team)")
+        if protocol not in PROTOCOL_ROLES:
+            raise ValueError(f"unsupported radio protocol: {protocol}")
         if coordinate_frame not in ("red_field", "own_team"):
             raise ValueError("coordinate_frame must be red_field or own_team")
         for name, value in (("input_latency_s", input_latency_s),
@@ -30,6 +34,8 @@ class RadioAdapter:
                 raise ValueError(f"invalid {name}")
         self.buffer = buffer
         self.team = team
+        self.protocol = protocol
+        self._position_roles = PROTOCOL_ROLES[protocol]
         self.enemy = "B" if team == "red" else "R"
         self.coordinate_frame = coordinate_frame
         self.input_latency_s = float(input_latency_s)
@@ -66,6 +72,8 @@ class RadioAdapter:
             samples = []
             valid = 0
             for (role, _), px, py in zip(POSITION_SLOTS, x, y):
+                if role not in self._position_roles:
+                    continue
                 good = (isinstance(px, Integral) and not isinstance(px, bool)
                         and isinstance(py, Integral) and not isinstance(py, bool)
                         and 0 <= px <= FIELD_MAX_X_CM and 0 <= py <= FIELD_MAX_Y_CM
@@ -85,7 +93,7 @@ class RadioAdapter:
             self.buffer.put_many(samples, now=received_at)
             self._last_position_time = observed_at
             self.position_frames += 1
-            self.invalid_positions += len(POSITION_SLOTS) - valid
+            self.invalid_positions += len(self._position_roles) - valid
             self._latest["position"] = (observed_at, {"valid_slots": valid})
             return valid
 
@@ -110,7 +118,7 @@ class RadioAdapter:
     def snapshot(self, *, now: float) -> dict:
         with self._lock:
             return {
-                "protocol": PROTOCOL, "own_team": self.team,
+                "protocol": f"rmuc_{self.protocol}", "own_team": self.team,
                 "position_frames": self.position_frames,
                 "rejected_position_frames": self.rejected_frames,
                 "invalid_position_slots": self.invalid_positions,

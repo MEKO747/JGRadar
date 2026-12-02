@@ -20,6 +20,7 @@ import threading
 from typing import Callable
 
 from .referee import MarkingProgress, RadarInfo
+from .referee_frame import CMD_RADAR_POSITION, build_frame, build_radar_frame
 from .referee_worker import READ_CHUNK, RefereeWorker
 
 
@@ -36,6 +37,7 @@ class RefereeSerialLink:
         *,
         on_marking: Callable[[MarkingProgress], None] | None = None,
         on_radar_info: Callable[[RadarInfo], None] | None = None,
+        on_match_active: Callable[[bool], None] | None = None,
         get_own_team: Callable[[], str] = lambda: "R",
         warn: Callable[[str], None] | None = None,
         serial_factory: Callable[..., object] | None = None,
@@ -54,11 +56,13 @@ class RefereeSerialLink:
         self.write_failed = False
         self.last_write_error: str | None = None
         self._lock = threading.Lock()
+        self._seq = 0
         self.worker = RefereeWorker(
             read=self._read,
             get_own_team=get_own_team,
             on_marking=on_marking,
             on_radar_info=on_radar_info,
+            on_match_active=on_match_active,
             warn=warn or (lambda _message: None),
             close=self.close,
         )
@@ -67,22 +71,39 @@ class RefereeSerialLink:
     def write(self, frame: bytes) -> bool:
         """把一帧写到串口。**失败返回 False**，调用方据此不把它算成发送。"""
         with self._lock:
-            if self.write_failed:
+            return self._write_locked(frame)
+
+    def send(self, cmd_id: int, payload: bytes) -> bool:
+        """按串口写入顺序为不同命令统一编号。"""
+        with self._lock:
+            if cmd_id == CMD_RADAR_POSITION:
+                frame = build_radar_frame(payload, seq=self._seq)
+            else:
+                frame = build_frame(cmd_id, payload, seq=self._seq)
+            if not self._write_locked(frame):
                 return False
-            try:
-                written = self._handle.write(frame)
-            except Exception as exc:  # noqa: BLE001 —— 拔线/权限/设备消失
-                self.write_failed = True
-                self.write_errors += 1
-                self.last_write_error = f"{type(exc).__name__}: {exc}"
-                return False
-            # pyserial 正常返回写入字节数；0 也算没写出去（超时）。
-            if written is not None and int(written) != len(frame):
-                self.write_errors += 1
-                self.last_write_error = f"只写入 {written}/{len(frame)} 字节"
-                return False
-            self.write_frames += 1
+            self._seq = (self._seq + 1) & 0xFF
             return True
+
+    def send_position(self, payload: bytes) -> bool:
+        return self.send(CMD_RADAR_POSITION, payload)
+
+    def _write_locked(self, frame: bytes) -> bool:
+        if self.write_failed:
+            return False
+        try:
+            written = self._handle.write(frame)
+        except Exception as exc:  # noqa: BLE001 —— 拔线/权限/设备消失
+            self.write_failed = True
+            self.write_errors += 1
+            self.last_write_error = f"{type(exc).__name__}: {exc}"
+            return False
+        if written is not None and int(written) != len(frame):
+            self.write_errors += 1
+            self.last_write_error = f"只写入 {written}/{len(frame)} 字节"
+            return False
+        self.write_frames += 1
+        return True
 
     # -- 读 ---------------------------------------------------------------
     def _read(self) -> bytes:

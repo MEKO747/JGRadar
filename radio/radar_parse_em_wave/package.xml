@@ -2,7 +2,7 @@
 <package format="3">
   <name>radar_parse_em_wave</name>
   <version>0.1.0</version>
-  <description>RMUC 2026 receive-only SDR and ROS 2 interface for radar fusion.</description>
+  <description>RoboMaster radar radio receiver supporting the 2027 and 2026 payload layouts.</description>
   <maintainer email="rmuc@example.com">Radar Parse EM Wave Maintainers</maintainer>
   <license>Proprietary</license>
 

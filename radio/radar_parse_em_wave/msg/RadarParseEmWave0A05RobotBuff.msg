@@ -30,3 +30,7 @@ uint8 engineer_status
 uint8 infantry3_status
 uint8 infantry4_status
 uint8 sentry_status
+# 2027: opponent armor module detection-plane coordinates. Radius 0 means no intel.
+uint16 armor_center_x_mm
+uint16 armor_center_y_mm
+uint16 armor_radius_mm

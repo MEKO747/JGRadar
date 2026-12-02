@@ -13,12 +13,24 @@ from jg_radar.types import SourceKind, SourceSample, RobotState
 def test_enemy_slot_order_and_centimetres_for_both_teams():
     for team, side in (("red", "B"), ("blue", "R")):
         buf = LatestValueBuffer()
-        adapter = RadioAdapter(buf, team=team)
+        adapter = RadioAdapter(buf, team=team, protocol="2026")
         assert adapter.position([100, 200, 300, 400, 600, 700], [500] * 6,
                                 received_at=10.0) == 6
         assert [s.name for s in buf.snapshot()] == [side + role for role in ("1", "2", "3", "4", "6", "7")]
         assert buf.get(SourceKind.RADIO, side + "6").sample.position_cm == (600, 500)
         assert buf.get(SourceKind.RADIO, side + "7").sample.position_cm == (700, 500)
+
+
+def test_2027_ignores_nonzero_reserved_positions_for_both_teams():
+    for team, side in (("red", "B"), ("blue", "R")):
+        buf = LatestValueBuffer()
+        adapter = RadioAdapter(buf, team=team)
+        assert adapter.position([100, 200, 300, 400, 600, 700], [500] * 6,
+                                received_at=10.0) == 4
+        assert [s.name for s in buf.snapshot()] == [side + role for role in ("1", "3", "4", "7")]
+        status = adapter.snapshot(now=10.0)
+        assert status["protocol"] == "rmuc_2027"
+        assert status["invalid_position_slots"] == 0
 
 
 def test_team_coordinates_are_only_mirrored_when_explicitly_selected():
@@ -30,7 +42,7 @@ def test_team_coordinates_are_only_mirrored_when_explicitly_selected():
 
 def test_sentinel_and_out_of_field_withdraw_old_radio_but_keep_edge_points():
     buf = LatestValueBuffer()
-    adapter = RadioAdapter(buf, team="red")
+    adapter = RadioAdapter(buf, team="red", protocol="2026")
     adapter.position([100] * 6, [200] * 6, received_at=1)
     assert adapter.position([0, 2800, 2801, 0, 100, 200],
                             [0, 1500, 500, 100, 0, 200], received_at=2) == 4

@@ -212,6 +212,11 @@ def test_interference_key_is_version_agnostic():
     assert decoded["protocol"] in (PROTOCOL_2026, PROTOCOL_2027)
 
 
+@pytest.mark.parametrize("payload", [b"A1!b23", b"AB 123", b"ABC12\xff", b"A\x002345"])
+def test_2027_interference_key_requires_six_ascii_letters_or_digits(payload):
+    assert decode(0x0A06, payload, protocol=PROTOCOL_2027) is None
+
+
 # ---------------------------------------------------------------------------
 # 长度表要自洽
 # ---------------------------------------------------------------------------

@@ -12,6 +12,8 @@ from rclpy.clock import Clock, ClockType
 from rclpy.executors import ExternalShutdownException
 from rclpy.signals import SignalHandlerOptions
 
+from rmuc.coder import DEFAULT_PROTOCOL, PROTOCOL_AUTO, SUPPORTED_PROTOCOLS
+from rmuc.constants import Team
 from rmuc.referee_worker import RefereeWorker, open_serial_reader
 from rmuc.ros2_bridge import RadarParseEmWaveRos2Bridge
 from rmuc.rx import RxWorker
@@ -22,9 +24,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=("rx",), default="rx", help="赛场接收模式")
     parser.add_argument("--sdr-uri", help="接收板 IIO URI，默认 ip:192.168.2.1")
+    parser.add_argument("--team", choices=tuple(team.value for team in Team), default="red",
+                        help="初始己方阵营，可通过 /rmuc/demod_config 更新")
     parser.add_argument("--flowgraph-python", default="/usr/bin/python3", help="GNU Radio 的 Python")
-    parser.add_argument("--protocol", choices=("auto", "2026", "2027"), default="auto",
-                        help="业务包协议版本，默认按载荷长度自动识别")
+    parser.add_argument("--protocol", choices=(*SUPPORTED_PROTOCOLS, PROTOCOL_AUTO),
+                        default=DEFAULT_PROTOCOL,
+                        help="无线业务包协议版本，默认 2027；auto 供离线兼容联调")
     parser.add_argument("--referee-serial", default="",
                         help="裁判系统串口（服务器→雷达的 0x020C/0x020E），例如 /dev/ttyUSB0")
     parser.add_argument("--referee-baud", type=int, default=115200)
@@ -41,7 +46,7 @@ def main() -> None:
         command.extend(("--sdr-rx-uri", args.sdr_uri))
 
     rclpy.init(args=ros_args, signal_handler_options=SignalHandlerOptions.NO)
-    node = RadarParseEmWaveRos2Bridge()
+    node = RadarParseEmWaveRos2Bridge(team=Team(args.team))
     logger = node.get_logger()
     controller = SdrParameterController(
         lambda: node.demod_config,

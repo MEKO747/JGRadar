@@ -12,7 +12,7 @@ radio_install="$JG_ROOT/build/radio/install"
 runner_python="${JG_RADAR_PYTHON:-$JG_ROOT/.venv/bin/python}"
 with_rx=1
 runner_args=()
-rx_args=()
+rx_args=(--team "$team")
 while (($#)); do
   case "$1" in
     --no-rx) with_rx=0; shift ;;
@@ -22,6 +22,10 @@ while (($#)); do
       if (($# < 2)) || [[ "$2" == --* ]]; then echo "$1 needs a value" >&2; exit 2; fi
       rx_args+=("$1" "$2"); shift 2 ;;
     --sdr-uri=*|--flowgraph-python=*) rx_args+=("$1"); shift ;;
+    --protocol)
+      if (($# < 2)) || [[ "$2" == --* ]]; then echo "$1 needs a value" >&2; exit 2; fi
+      rx_args+=("$1" "$2"); runner_args+=("$1" "$2"); shift 2 ;;
+    --protocol=*) rx_args+=("$1"); runner_args+=("$1"); shift ;;
     *) runner_args+=("$1"); shift ;;
   esac
 done

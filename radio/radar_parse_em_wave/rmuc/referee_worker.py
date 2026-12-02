@@ -15,6 +15,7 @@ from typing import Callable
 
 from .coder import SerialFrameDecoder
 from .referee import (
+    CMD_GAME_STATUS,
     CMD_MARKING_PROGRESS,
     CMD_RADAR_INFO,
     MarkingProgress,
@@ -41,6 +42,7 @@ class RefereeWorker:
         get_own_team: Callable[[], str] = lambda: "R",
         on_marking: Callable[[MarkingProgress], None] | None = None,
         on_radar_info: Callable[[RadarInfo], None] | None = None,
+        on_match_active: Callable[[bool], None] | None = None,
         warn: Callable[[str], None] | None = None,
         close: Callable[[], None] | None = None,
     ) -> None:
@@ -49,6 +51,7 @@ class RefereeWorker:
         self._get_own_team = get_own_team
         self._on_marking = on_marking
         self._on_radar_info = on_radar_info
+        self._on_match_active = on_match_active
         self._warn = warn or (lambda _message: None)
         self._decoder = SerialFrameDecoder(max_payload_len=200)
         self._stop = threading.Event()
@@ -87,6 +90,12 @@ class RefereeWorker:
                 self._dispatch(decode_marking, frame, self._on_marking, own_team=True)
             elif frame.cmd_id == CMD_RADAR_INFO:
                 self._dispatch(decode_radar_info, frame, self._on_radar_info, own_team=False)
+            elif frame.cmd_id == CMD_GAME_STATUS and self._on_match_active is not None:
+                if len(frame.payload) != 11:
+                    self.rejected_frames += 1
+                    continue
+                # 0x41: 高四位 4 表示进行中，低四位 1 表示超级对抗赛。
+                self._on_match_active(frame.payload[0] == 0x41)
             else:
                 # 裁判系统上还有大量和我们无关的命令（0x0001~0x020B 等），
                 # 静默跳过，别让它们污染计数。
