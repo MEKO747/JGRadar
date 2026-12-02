@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """裁判系统串口读取：从 0xA5 帧流里挑出雷达侧接口并回调。
 
-雷达机器人和服务器之间是**常规链路**（裁判系统串口）：服务器 1Hz 下发
-``0x020C``/``0x020E``，我们用接收方向同一套 `SerialFrameDecoder` 拆帧。
+裁判系统串口下发比赛状态、全场血量、标记位图和雷达自主决策同步。
+接收线程使用 `SerialFrameDecoder` 拆帧。
 
 这个线程只做三件事：读字节、拆帧、按命令字分派。业务语义在
 `rmuc.referee` 里，ROS 发布在桥接层——三者分开才能各自离线测。
@@ -17,10 +17,13 @@ from .coder import SerialFrameDecoder
 from .referee import (
     CMD_GAME_STATUS,
     CMD_MARKING_PROGRESS,
+    CMD_MATCH_HP,
     CMD_RADAR_INFO,
     MarkingProgress,
+    MatchHp,
     RadarInfo,
     decode_marking,
+    decode_match_hp,
     decode_radar_info,
 )
 
@@ -43,6 +46,7 @@ class RefereeWorker:
         on_marking: Callable[[MarkingProgress], None] | None = None,
         on_radar_info: Callable[[RadarInfo], None] | None = None,
         on_match_active: Callable[[bool], None] | None = None,
+        on_match_hp: Callable[[MatchHp], None] | None = None,
         warn: Callable[[str], None] | None = None,
         close: Callable[[], None] | None = None,
     ) -> None:
@@ -52,6 +56,7 @@ class RefereeWorker:
         self._on_marking = on_marking
         self._on_radar_info = on_radar_info
         self._on_match_active = on_match_active
+        self._on_match_hp = on_match_hp
         self._warn = warn or (lambda _message: None)
         self._decoder = SerialFrameDecoder(max_payload_len=200)
         self._stop = threading.Event()
@@ -59,6 +64,7 @@ class RefereeWorker:
         #: 计数：分派的命令条数与无法识别/长度不符的条数。
         self.marking_frames = 0
         self.radar_info_frames = 0
+        self.match_hp_frames = 0
         self.rejected_frames = 0
 
     # -- 生命周期 ---------------------------------------------------------
@@ -96,9 +102,10 @@ class RefereeWorker:
                     continue
                 # 0x41: 高四位 4 表示进行中，低四位 1 表示超级对抗赛。
                 self._on_match_active(frame.payload[0] == 0x41)
+            elif frame.cmd_id == CMD_MATCH_HP:
+                self._dispatch(decode_match_hp, frame, self._on_match_hp, own_team=False)
             else:
-                # 裁判系统上还有大量和我们无关的命令（0x0001~0x020B 等），
-                # 静默跳过，别让它们污染计数。
+                # 其他裁判命令不计入雷达侧统计。
                 continue
 
     def _dispatch(self, decoder, frame, callback, *, own_team: bool) -> None:
@@ -113,8 +120,10 @@ class RefereeWorker:
             return
         if decoder is decode_marking:
             self.marking_frames += 1
-        else:
+        elif decoder is decode_radar_info:
             self.radar_info_frames += 1
+        else:
+            self.match_hp_frames += 1
         if callback is not None:
             callback(decoded)
 

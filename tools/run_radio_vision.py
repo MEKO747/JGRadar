@@ -44,7 +44,7 @@ def parse_args(argv=None):
     parser.add_argument("--referee-tx", action="store_true",
                         help=f"按 {DEFAULT_RATE_HZ:g}Hz 把融合结果发成 0x0305（雷达→服务器→选手端）")
     parser.add_argument("--referee-serial", default="",
-                        help="裁判系统串口，供状态读取、坐标上报和密钥验证共用")
+                        help="裁判系统串口，读取 0x0003/0x020C/0x020E 并共用坐标与密钥上行")
     parser.add_argument("--referee-level", action="store_true",
                         help="用 0x020E 的加密等级驱动解调等级，并在变化时重发 /rmuc/demod_config")
     parser.add_argument("--referee-verify-key", action="store_true",
@@ -142,6 +142,7 @@ def _open_referee_link(args, bridge):
         on_marking=on_marking,
         on_radar_info=on_radar_info,
         on_match_active=reporter.set_match_active if reporter is not None else None,
+        on_match_hp=bridge.publish_match_hp,
         get_own_team=own_team,
         warn=lambda message: print(json.dumps({"referee_serial_warning": message},
                                               ensure_ascii=False), flush=True),
@@ -261,7 +262,7 @@ def main(argv=None):
     try:
         level_text = args.interference_level or ("external" if args.referee_level else "1")
         level = None if level_text == "external" else int(level_text)
-        bridge = RadioBridge(adapter, interference_level=level)
+        bridge = RadioBridge(adapter, interference_level=level, fortify_config=cfg.fortify)
         if args.out:
             sink = JsonlSink(args.out)
         if args.referee_serial:
@@ -302,7 +303,8 @@ def main(argv=None):
                           "rejected_radio_frames": adapter.rejected_frames,
                           "active_sources": active,
                           "tier_share": stage_b.publisher.tier_share(),
-                    "interference_level": bridge.level_snapshot()}
+                          "interference_level": bridge.level_snapshot(),
+                          "fortify": bridge.status_snapshot(now=now)["fortify"]}
                 if referee is not None:
                     report["referee_tx"] = referee.snapshot()
                 print(json.dumps(report, ensure_ascii=False), flush=True)

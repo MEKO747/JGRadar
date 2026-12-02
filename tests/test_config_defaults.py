@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from jg_radar.config.loader import load_config
-from jg_radar.config.schema import FuseConfig
+from jg_radar.config.schema import ConfigError, FortifyConfig, FuseConfig, RadarConfig
 
 DEFAULT_YAML = Path(__file__).resolve().parents[1] / "config" / "default.yaml"
 
@@ -49,3 +49,41 @@ def test_yaml_fuse_section_does_not_drift_from_schema(default_config):
         if getattr(default_config.fuse, field.name) != getattr(defaults, field.name)
     ]
     assert drifted == [], f"config/default.yaml 与 schema 默认值不一致：{drifted}"
+
+
+def test_yaml_fortify_section_does_not_drift_from_schema(default_config):
+    """``fortify`` 段同样逐字段比对——新加的配置最容易只写一边。"""
+    defaults = FortifyConfig()
+    drifted = [
+        (field.name, getattr(default_config.fortify, field.name), getattr(defaults, field.name))
+        for field in dataclasses.fields(FortifyConfig)
+        if getattr(default_config.fortify, field.name) != getattr(defaults, field.name)
+    ]
+    assert drifted == [], f"config/default.yaml 与 schema 默认值不一致：{drifted}"
+
+
+def test_live_fortify_stays_off_by_default(default_config):
+    """红线：模块规格发布前，配置里不许把真机发射打开。"""
+    assert default_config.fortify.allow_live_fortify is False
+
+
+@pytest.mark.parametrize("area", [0, -1, float("inf"), float("nan"), "22500"])
+def test_invalid_fortify_plate_area_is_rejected(area):
+    with pytest.raises(ConfigError, match=r"fortify\.a_plate_mm2"):
+        RadarConfig.from_dict({"fortify": {"a_plate_mm2": area}})
+
+
+def test_fortify_geometry_defaults_to_unknown_and_accepts_existing_overrides(default_config):
+    assert default_config.fortify.a_plate_mm2 is None
+    assert default_config.fortify.plate_size_mm is None
+    assert default_config.fortify.center_mm is None
+    fortify = RadarConfig.from_dict({"fortify": {"a_plate_mm2": 22500, "center_mm": [75, 75]}}).fortify
+    assert fortify.a_plate_mm2 == 22500.0
+    assert fortify.center_mm == (75.0, 75.0)
+
+
+def test_fortify_plate_width_and_height_load_from_yaml_shape():
+    config = RadarConfig.from_dict({"fortify": {"plate_size_mm": [135, 60]}})
+    assert config.fortify.plate_size_mm == (135.0, 60.0)
+    with pytest.raises(ConfigError, match=r"fortify\.plate_size_mm"):
+        RadarConfig.from_dict({"fortify": {"plate_size_mm": [135, -60]}})

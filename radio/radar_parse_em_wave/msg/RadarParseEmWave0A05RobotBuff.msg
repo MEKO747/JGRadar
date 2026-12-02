@@ -34,3 +34,5 @@ uint8 sentry_status
 uint16 armor_center_x_mm
 uint16 armor_center_y_mm
 uint16 armor_radius_mm
+# True when the decoded packet includes the armor fields, even if the radius is zero.
+bool armor_reported

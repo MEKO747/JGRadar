@@ -186,9 +186,15 @@ zsh -c 'source ~/.jg_env.zsh; source /opt/ros/jazzy/setup.zsh; \
 
 | 命令 | 长度 | 方向 | 内容 |
 | --- | --- | --- | --- |
+| `0x0003` | 24B | 服务器→全体机器人 | 己方机器人血量、前哨和基地血量、双方总伤害差（3 Hz） |
 | `0x020C` | 2B | 服务器→雷达 | 易伤/特殊标识位图 |
 | `0x020E` | 8B | 服务器→雷达 | 自主决策信息同步 |
 | `0x0121` | 13B | 雷达→服务器（`0x0301` 子内容） | 雷达自主决策指令，联合启动支持密钥验证 |
+
+联合入口通过裁判串口读取 `0x0003`，以 `std_msgs/String` 在
+`/rmuc/referee/packet_0x0003` 发布 JSON，包含 `ally_hp`、`damage_diff` 和接收时间 `stamp_ns`。
+掉血比按同一时间窗口内的两路新鲜样本计算，仅用于诊断。面积占比是名义整圆占比，
+决定首开还需评估圆在有效板面内能覆盖的伤害。
 
 **`0x020C`**：bit0 对方重装、bit2 对方 3 号、bit3 对方 4 号、bit5 对方哨兵、
 bit6 己方重装、bit8 己方 3 号、bit9 己方 4 号、bit11 己方哨兵，其余保留。
@@ -215,3 +221,28 @@ bit6 己方重装、bit8 己方 3 号、bit9 己方 4 号、bit11 己方哨兵�
 bash tools/start_radio_vision.sh red --radio-only \
   --referee-serial /dev/ttyUSB0 --referee-level --referee-verify-key --referee-tx
 ```
+
+### 装甲加固评估
+
+规则手册 §5.2 的名义面积公式为 `A/S = ρ²/(2+ρ²)`。
+[答疑 #50](https://qingflow.com/appView/g79clgn1kk02/shareView/g79clh9dkk02?applyId=800986769)
+确认面积实时更新，已生效圆的半径以最新 `0x020E` 为准。
+[答疑 #91](https://qingflow.com/appView/g79clgn1kk02/shareView/g79clh9dkk02?applyId=800986810)
+确认超出板面的圆面积不会补回。
+[答疑 #45](https://qingflow.com/appView/g79clgn1kk02/shareView/g79clh9dkk02?applyId=800986764)
+允许消耗一次机会恢复默认状态，当前 `0x0121` 字段表尚未定义取消编码。
+
+联合入口在 `/jg_radar/radio_status` 的 `fortify` 项和定期终端输出中报告加固判断。
+`0x0A05.armor_reported` 表示收到的业务包带有装甲加固字段。2026 包为 `false`，
+2027 包为 `true`。半径为 `0` 表示暂无加固情报。接收端和联合入口须使用相同的
+ROS 2 消息定义，更新后统一运行 `bash tools/build_radio.sh` 重建。
+现阶段等待对方出现有效的 `0x0A05` 加固半径。填入矩形有效受击面的 `fortify.plate_size_mm`
+（`[宽, 高]`，单位 mm）后，候选圆心取几何中心。反推名义面积优先使用已配置的裁判基准面积
+`fortify.a_plate_mm2`，留空时使用宽乘高。旧 `center_mm` 可读但不用于选圆心。
+名义面积占比达到 `fortify.k_u_min` 后，再算有效板面与圆的交集比例。交集比例严格大于 50% 才
+报告 `coverage_passed`，表示在均匀受击假设下预计减伤。有效面尺寸未知时等待配置。
+面积与覆盖率结论需连续维持 `hold_s` 秒（默认 10 秒）。期间报告 `area_stabilizing`，结论反转或
+任一侧遥测过期时重新计时。我方已经加固时，按最新 `0x020E` 的实际圆心和半径报告覆盖率。
+加固功能只输出评估结果，联合入口的 `0x0121` 上行用于密钥验证。
+`fortify.damage_ratio.r_eta` 只用于诊断，来自己方 `0x0003` 与对方 `0x0A02` 的血量下降沿。
+`hp_window_s` 和 `hp_min_samples` 分别控制窗口长度和每侧最少样本数。样本不足或过期时输出 `null`。

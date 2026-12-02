@@ -165,6 +165,18 @@ io:
   camera_width: 0   # 0 = 相机默认分辨率；USB 2.0 链路可先试 640
   camera_height: 0
 
+# 装甲加固观察（2027 规则 §5.2）。
+# 确认有效受击面的尺寸后再填写宽高，圆心由宽高计算。
+fortify:
+  a_plate_mm2: null           # 裁判基准板面积；留空时取宽 × 高
+  plate_size_mm: null         # 有效受击面的 [宽, 高]，单位 mm
+  center_mm: null             # 兼容旧配置，当前策略使用几何中心
+  k_u_min: 0.6                # 名义面积占比的观察线，不直接放行首开
+  hold_s: 10.0                # 面积判定需连续成立的秒数
+  hp_window_s: 10.0           # 掉血比诊断窗口
+  hp_min_samples: 10          # 每侧最少样本数
+  allow_live_fortify: false   # 自动发送尚未接入，预留开关
+
 diagnostics:
   ema_alpha: 0.1
   jsonl_path: ""

@@ -31,6 +31,9 @@ CMD_MARKING_PROGRESS = 0x020C
 #: 雷达自主决策信息同步，服务器 → 雷达。
 CMD_RADAR_INFO = 0x020E
 
+#: 全场血量与伤害差，服务器 → 全体机器人（3Hz，协议表 1-5）。
+CMD_MATCH_HP = 0x0003
+
 CMD_GAME_STATUS = 0x0001
 CMD_ROBOT_INTERACTION = 0x0301
 RADAR_DECISION = 0x0121
@@ -42,6 +45,7 @@ MATCH_STATUS_MAX_AGE_S = 2.5
 
 MARKING_LEN = 2
 RADAR_INFO_LEN = 8
+MATCH_HP_LEN = 24
 
 #: 0x020C 里每一位对应的槽位名。值是被置 1 时该机器人的状态类型。
 #: 对方是「易伤」（标记进度 ≥100），己方是「特殊标识」（≥50）。
@@ -122,6 +126,62 @@ class RadarInfo:
         }
 
 
+@dataclass(frozen=True)
+class MatchHp:
+    """``0x0003`` 解出来的全场血量与伤害差。
+
+    协议表 1-8（24 字节，12 个 ``uint16``，其中 ``damage_difference`` 是 ``int16``）。
+    只取雷达决策用得上的两个用途：``damage_diff`` 交叉核对 ``R_eta``，
+    己方血量下降沿用来估「我们吃了多少伤害」。
+
+    偏移 2 是**保留位**，不解释、不假设为 0。
+    """
+
+    raw: bytes
+    #: 己方 1/3/4/7 号的血量（重装、3 号、4 号、哨兵）。未上场或罚下为 0。
+    ally_hp: dict[str, int]
+    #: 己方全队总伤害与对方全队总伤害之差（``int16``，正数 = 己方打得更多）。
+    damage_diff: int
+    outpost_r: int
+    ally_base: int
+    outpost_b: int
+    enemy_base: int
+    ally_control: int
+    enemy_control: int
+
+    def as_dict(self) -> dict:
+        return {
+            "ally_hp": dict(self.ally_hp),
+            "damage_diff": self.damage_diff,
+            "outpost_r": self.outpost_r,
+            "ally_base": self.ally_base,
+            "outpost_b": self.outpost_b,
+            "enemy_base": self.enemy_base,
+            "ally_control": self.ally_control,
+            "enemy_control": self.enemy_control,
+        }
+
+
+def decode_match_hp(payload: bytes) -> MatchHp:
+    """解 ``0x0003``（24 字节）。长度不对直接抛，不做「猜剩下几个字节」。"""
+    if len(payload) != MATCH_HP_LEN:
+        raise ValueError(f"0x0003 数据段必须是 {MATCH_HP_LEN} 字节，收到 {len(payload)}")
+    (ally_1, _reserved, ally_3, ally_4, damage_diff,
+     ally_7, outpost_r, ally_base, outpost_b, enemy_base,
+     ally_control, enemy_control) = struct.unpack("<HHHHhHHHHHHH", payload)
+    return MatchHp(
+        raw=bytes(payload),
+        ally_hp={"1": ally_1, "3": ally_3, "4": ally_4, "7": ally_7},
+        damage_diff=int(damage_diff),
+        outpost_r=outpost_r,
+        ally_base=ally_base,
+        outpost_b=outpost_b,
+        enemy_base=enemy_base,
+        ally_control=ally_control,
+        enemy_control=enemy_control,
+    )
+
+
 def decode_marking(payload: bytes, *, own_team: str = "R") -> MarkingProgress:
     """解 ``0x020C``。``own_team`` 是 R/B（也认 red/blue）。
 
@@ -182,6 +242,7 @@ def decode_radar_info(payload: bytes) -> RadarInfo:
 DECODERS = {
     CMD_MARKING_PROGRESS: decode_marking,
     CMD_RADAR_INFO: decode_radar_info,
+    CMD_MATCH_HP: decode_match_hp,
 }
 
 

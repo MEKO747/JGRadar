@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import pty
+import struct
 import time
 
 from rmuc.coder import SerialFrameDecoder
@@ -169,6 +170,7 @@ def test_level_change_from_0x020e_is_published_once_through_the_runner_wiring():
         def __init__(self):
             self.markings = []
             self.infos = []
+            self.match_hp = []
             self.published_levels = []
             self._sync = LevelSync(self.published_levels.append, initial=1)
 
@@ -178,20 +180,31 @@ def test_level_change_from_0x020e_is_published_once_through_the_runner_wiring():
         def publish_radar_info(self, info):
             self.infos.append(info)
 
+        def publish_match_hp(self, hp):
+            self.match_hp.append(hp)
+
         def set_level(self, level):
             return self._sync.set(level)
 
     master, slave = pty.openpty()
     bridge = FakeBridge()
     args = SimpleNamespace(referee_serial=os.ttyname(slave), referee_baud=115_200,
-                           referee_level=True, referee_verify_key=False, team="red")
+                           referee_level=True, referee_verify_key=True, team="red")
     link = _open_referee_link(args, bridge)
     try:
         os.write(master, radar_info_frame(3))
         os.write(master, radar_info_frame(3))   # 重复等级：不该再发
         os.write(master, radar_info_frame(2))
+        hp_payload = struct.pack("<12H", 420, 0, 280, 240, 0, 360, 0, 1500, 0, 1500, 0, 0)
+        os.write(master, build_frame(0x0003, hp_payload, seq=2))
+        os.write(master, build_frame(0x0001, b"\x41" + bytes(10), seq=3))
         assert wait_for(lambda: bridge.published_levels == [3, 2]), bridge.published_levels
         assert len(bridge.infos) == 3
+        assert wait_for(lambda: len(bridge.match_hp) == 1), link.snapshot()
+        assert bridge.match_hp[0].ally_hp == {"1": 420, "3": 280, "4": 240, "7": 360}
+        assert wait_for(lambda: bridge.on_key("AbC123")), link.snapshot()
+        frames = SerialFrameDecoder().feed(read_available(master, min_bytes=28))
+        assert [frame.cmd_id for frame in frames] == [0x0301]
     finally:
         link.stop()
         os.close(master)

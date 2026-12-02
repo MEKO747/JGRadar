@@ -240,10 +240,12 @@ class RadarParseEmWaveRos2Bridge(Node):
         msg.infantry3_status = self._uint8(statuses.get("inf3"))
         msg.infantry4_status = self._uint8(statuses.get("inf4"))
         msg.sentry_status = self._uint8(statuses.get("sentry"))
-        armor = decoded.get("armor", {})
-        msg.armor_center_x_mm = self._uint16(armor.get("x_mm"))
-        msg.armor_center_y_mm = self._uint16(armor.get("y_mm"))
-        msg.armor_radius_mm = self._uint16(armor.get("radius_mm"))
+        armor = decoded.get("armor")
+        msg.armor_reported = armor is not None
+        if armor is not None:
+            msg.armor_center_x_mm = self._uint16(armor.get("x_mm"))
+            msg.armor_center_y_mm = self._uint16(armor.get("y_mm"))
+            msg.armor_radius_mm = self._uint16(armor.get("radius_mm"))
 
     @staticmethod
     def _uint8(value) -> int:

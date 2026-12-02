@@ -4,8 +4,8 @@
 联合启动时裁判串口只能有一个进程持有——两个进程抢同一个 tty 在物理上就不成立
 （读走字节、写没有同步，谁先打开谁先说了算）。所以所有权归 **runner**：
 
-- 读：``0x020C`` / ``0x020E`` 由这里的读线程拆帧并回调
-- 写：``0x0305`` 通过 :meth:`write` 走**同一个**串口句柄
+- 读：比赛状态、血量、标记和雷达自主决策数据由读线程拆帧并回调
+- 写：``0x0305`` 坐标和 ``0x0301`` 密钥验证通过 :meth:`send` 统一编号
 
 接收节点在联合启动下完全不碰串口，只订阅 ``/rmuc/demod_config``。
 单独运行接收节点时它自己开串口，逻辑在 ``rmuc_ros2_node.py`` 里，和这里互不影响。
@@ -19,7 +19,7 @@ from __future__ import annotations
 import threading
 from typing import Callable
 
-from .referee import MarkingProgress, RadarInfo
+from .referee import MarkingProgress, MatchHp, RadarInfo
 from .referee_frame import CMD_RADAR_POSITION, build_frame, build_radar_frame
 from .referee_worker import READ_CHUNK, RefereeWorker
 
@@ -38,6 +38,7 @@ class RefereeSerialLink:
         on_marking: Callable[[MarkingProgress], None] | None = None,
         on_radar_info: Callable[[RadarInfo], None] | None = None,
         on_match_active: Callable[[bool], None] | None = None,
+        on_match_hp: Callable[[MatchHp], None] | None = None,
         get_own_team: Callable[[], str] = lambda: "R",
         warn: Callable[[str], None] | None = None,
         serial_factory: Callable[..., object] | None = None,
@@ -63,6 +64,7 @@ class RefereeSerialLink:
             on_marking=on_marking,
             on_radar_info=on_radar_info,
             on_match_active=on_match_active,
+            on_match_hp=on_match_hp,
             warn=warn or (lambda _message: None),
             close=self.close,
         )
@@ -129,6 +131,7 @@ class RefereeSerialLink:
             "baudrate": self.baudrate,
             "marking_frames": self.worker.marking_frames,
             "radar_info_frames": self.worker.radar_info_frames,
+            "match_hp_frames": self.worker.match_hp_frames,
             "rejected_frames": self.worker.rejected_frames,
             "write_frames": self.write_frames,
             "write_errors": self.write_errors,
