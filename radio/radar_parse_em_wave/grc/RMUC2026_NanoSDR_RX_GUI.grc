@@ -6,13 +6,12 @@ options:
     cmake_opt: ''
     comment: ''
     copyright: ''
-    description: RMUC receiver and two optional transmitters with separate SDR URIs.
-      Includes SIC alpha/delay estimation.
+    description: RMUC receiver with Qt monitoring and SIC alpha/delay estimation.
     gen_cmake: 'On'
     gen_linking: dynamic
     generate_options: qt_gui
     hier_block_src_path: '.:'
-    id: RMUC2026_NanoSDR_TRX
+    id: RMUC2026_NanoSDR_RX_GUI
     max_nouts: '0'
     output_language: python
     placement: (0,0)
@@ -23,7 +22,7 @@ options:
     run_options: prompt
     sizing_mode: fixed
     thread_safe_setters: ''
-    title: RMUC2026 NanoSDR TRX
+    title: RMUC2026 NanoSDR RX GUI
     window_size: (1000,1000)
   states:
     bus_sink: false
@@ -68,54 +67,6 @@ blocks:
     bus_source: false
     bus_structure: null
     coordinate: [248, 92.0]
-    rotation: 0
-    state: enabled
-- name: info_bw
-  id: variable
-  parameters:
-    comment: ''
-    value: '540000'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [136, 124.0]
-    rotation: 0
-    state: enabled
-- name: int1_bw
-  id: variable
-  parameters:
-    comment: ''
-    value: '940000'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [136, 196.0]
-    rotation: 0
-    state: enabled
-- name: int2_bw
-  id: variable
-  parameters:
-    comment: ''
-    value: '860000'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [136, 268.0]
-    rotation: 0
-    state: enabled
-- name: int3_bw
-  id: variable
-  parameters:
-    comment: ''
-    value: '250000'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [136, 340.0]
     rotation: 0
     state: enabled
 - name: leak_beta_im
@@ -321,30 +272,6 @@ blocks:
     coordinate: [1384, 12.0]
     rotation: 0
     state: enabled
-- name: sdr_tx1_uri
-  id: variable
-  parameters:
-    comment: Main NanoSDR transmitter.
-    value: '''ip:192.168.3.1'''
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [1384, 92.0]
-    rotation: 0
-    state: enabled
-- name: sdr_tx2_uri
-  id: variable
-  parameters:
-    comment: Second NanoSDR transmitter.
-    value: '''ip:192.168.4.1'''
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [1600, 12.0]
-    rotation: 0
-    state: enabled
 - name: sps
   id: variable
   parameters:
@@ -357,142 +284,6 @@ blocks:
     coordinate: [248, 12.0]
     rotation: 0
     state: enabled
-- name: tx_attenuation1
-  id: variable
-  parameters:
-    comment: TX atten.
-    value: '10'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [680, 12.0]
-    rotation: 0
-    state: enabled
-- name: tx_attenuation2
-  id: variable
-  parameters:
-    comment: TX atten.
-    value: '60'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [680, 92.0]
-    rotation: 0
-    state: enabled
-- name: tx_center_freq1
-  id: variable
-  parameters:
-    comment: Primary TX center frequency.
-    value: '432800000'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [560, 12.0]
-    rotation: 0
-    state: enabled
-- name: tx_center_freq2
-  id: variable
-  parameters:
-    comment: Secondary information TX center frequency.
-    value: '433200000'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [560, 92.0]
-    rotation: 0
-    state: enabled
-- name: tx_mod_info_en
-  id: variable
-  parameters:
-    comment: TX modulator gate for information wave.
-    value: '0'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [1536, 12.0]
-    rotation: 0
-    state: enabled
-- name: tx_mod_int1_en
-  id: variable
-  parameters:
-    comment: TX modulator gate for level-1 interference.
-    value: '0'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [1536, 92.0]
-    rotation: 0
-    state: enabled
-- name: tx_mod_int2_en
-  id: variable
-  parameters:
-    comment: TX modulator gate for level-2 interference.
-    value: '0.0'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [1536, 172.0]
-    rotation: 0
-    state: enabled
-- name: tx_mod_int3_en
-  id: variable
-  parameters:
-    comment: TX modulator gate for level-3 interference.
-    value: '1'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [1536, 252.0]
-    rotation: 0
-    state: enabled
-- name: analog_random_source_x_0
-  id: analog_random_source_x
-  parameters:
-    affinity: ''
-    alias: ''
-    comment: ''
-    max: '170'
-    maxoutbuf: '0'
-    min: '169'
-    minoutbuf: '0'
-    num_samps: '1000'
-    repeat: 'True'
-    type: byte
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [288, 276.0]
-    rotation: 0
-    state: disabled
-- name: analog_random_source_x_0_0
-  id: analog_random_source_x
-  parameters:
-    affinity: ''
-    alias: ''
-    comment: ''
-    max: '256'
-    maxoutbuf: '0'
-    min: '0'
-    minoutbuf: '0'
-    num_samps: '1000'
-    repeat: 'True'
-    type: byte
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [0, 1348.0]
-    rotation: 0
-    state: disabled
 - name: blocks_sub_xx_0
   id: blocks_sub_xx
   parameters:
@@ -705,7 +496,7 @@ blocks:
     gui_hint: 3,0,1,1
     label1: Quad demod
     label10: Signal 10
-    label2: Gaussian match
+    label2: Symbol filter
     label3: Energy discriminator
     label4: Energy -0.5fdev %
     label5: Energy +0.5fdev %
@@ -1695,58 +1486,6 @@ blocks:
     coordinate: [2912, 2264.0]
     rotation: 0
     state: enabled
-- name: nanosdr_sink
-  id: iio_pluto_sink
-  parameters:
-    affinity: ''
-    alias: ''
-    attenuation1: tx_attenuation1
-    bandwidth: int1_bw if tx_mod_int1_en else int2_bw if tx_mod_int2_en else int3_bw if tx_mod_int3_en else info_bw
-    buffer_size: '32768'
-    comment: ''
-    cyclic: 'False'
-    filter: ''
-    filter_source: '''Auto'''
-    fpass: '0'
-    frequency: tx_center_freq1
-    fstop: '0'
-    len_tag_key: ''
-    samplerate: samp_rate
-    type: fc32
-    uri: sdr_tx1_uri
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [1208, 692.0]
-    rotation: 0
-    state: disabled
-- name: nanosdr_sink_0
-  id: iio_pluto_sink
-  parameters:
-    affinity: ''
-    alias: ''
-    attenuation1: tx_attenuation2
-    bandwidth: info_bw
-    buffer_size: '32768'
-    comment: ''
-    cyclic: 'False'
-    filter: ''
-    filter_source: '''Auto'''
-    fpass: '0'
-    frequency: tx_center_freq2
-    fstop: '0'
-    len_tag_key: ''
-    samplerate: samp_rate
-    type: fc32
-    uri: sdr_tx2_uri
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [1208, 940.0]
-    rotation: 0
-    state: disabled
 - name: nanosdr_source
   id: iio_pluto_source
   parameters:
@@ -1919,17 +1658,17 @@ blocks:
     coordinate: [2176, 1844.0]
     rotation: 0
     state: enabled
-- name: rx_info_gaussian_filter
+- name: rx_info_symbol_filter
   id: fir_filter_xxx
   parameters:
     affinity: ''
     alias: ''
-    comment: Information Gaussian match.
+    comment: Shape the discriminator output at the symbol rate before timing recovery.
     decim: '1'
     maxoutbuf: '0'
     minoutbuf: '0'
     samp_delay: '0'
-    taps: firdes.gaussian(1.0, sps, bt, int(3*sps) + 1)
+    taps: firdes.root_raised_cosine(1.0, samp_rate, samp_rate/sps, 1.0, int(3*sps) + 1)
     type: fff
   states:
     bus_sink: false
@@ -2008,20 +1747,43 @@ blocks:
     coordinate: [2120, 2188.0]
     rotation: 0
     state: enabled
-- name: rx_info_quad_demod
-  id: analog_quadrature_demod_cf
+- name: rx_info_diff_phasor
+  id: digital_diff_phasor_cc
   parameters:
-    affinity: ''
-    alias: ''
-    comment: Info FM discriminator.
-    gain: 1/(2*3.141592653589793*((rx_info_bw/2)-(samp_rate/sps))/samp_rate)
-    maxoutbuf: '0'
-    minoutbuf: '0'
+    comment: Adjacent-sample conjugate product, retaining phase and amplitude.
   states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
     coordinate: [1680, 1852.0]
+    rotation: 0
+    state: enabled
+- name: rx_info_phasor_sum
+  id: fir_filter_xxx
+  parameters:
+    comment: Sum over a quarter symbol before taking the angle. Scale cancels in arg().
+    decim: '1'
+    samp_delay: '0'
+    taps: '[1.0] * max(1, sps // 4)'
+    type: ccf
+  states:
+    coordinate: [1840, 1852.0]
+    rotation: 0
+    state: enabled
+- name: rx_info_phase
+  id: blocks_complex_to_arg
+  parameters:
+    vlen: '1'
+  states:
+    coordinate: [2032, 1852.0]
+    rotation: 0
+    state: enabled
+- name: rx_info_demod_gain
+  id: blocks_multiply_const_vxx
+  parameters:
+    comment: Normalize phase increment by the nominal GFSK deviation.
+    const: 1/(2*3.141592653589793*((rx_info_bw/2)-(samp_rate/sps))/samp_rate)
+    type: float
+    vlen: '1'
+  states:
+    coordinate: [2032, 1940.0]
     rotation: 0
     state: enabled
 - name: rx_info_symbol_sync
@@ -2712,633 +2474,6 @@ blocks:
     coordinate: [576, 2292.0]
     rotation: 0
     state: enabled
-- name: tx_file_source_legacy
-  id: blocks_file_source
-  parameters:
-    affinity: ''
-    alias: ''
-    begin_tag: pmt.PMT_NIL
-    comment: Red Interf One
-    file: ''
-    length: '0'
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    offset: '0'
-    repeat: 'True'
-    type: complex
-    vlen: '1'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [552, 268.0]
-    rotation: 0
-    state: disabled
-- name: tx_file_throttle
-  id: blocks_throttle2
-  parameters:
-    affinity: ''
-    alias: ''
-    comment: ''
-    ignoretag: 'True'
-    limit: auto
-    maximum: '0.1'
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    samples_per_second: samp_rate
-    type: complex
-    vlen: '1'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [352, 1612.0]
-    rotation: 0
-    state: disabled
-- name: tx_freq_sink
-  id: qtgui_freq_sink_x
-  parameters:
-    affinity: ''
-    alias: ''
-    alpha1: '1.0'
-    alpha10: '1.0'
-    alpha2: '1.0'
-    alpha3: '1.0'
-    alpha4: '1.0'
-    alpha5: '1.0'
-    alpha6: '1.0'
-    alpha7: '1.0'
-    alpha8: '1.0'
-    alpha9: '1.0'
-    autoscale: 'False'
-    average: '1.0'
-    axislabels: 'True'
-    bw: samp_rate
-    color1: '"blue"'
-    color10: '"dark blue"'
-    color2: '"red"'
-    color3: '"green"'
-    color4: '"black"'
-    color5: '"cyan"'
-    color6: '"magenta"'
-    color7: '"yellow"'
-    color8: '"dark red"'
-    color9: '"dark green"'
-    comment: ''
-    ctrlpanel: 'False'
-    fc: tx_center_freq1
-    fftsize: '1024'
-    freqhalf: 'True'
-    grid: 'False'
-    gui_hint: 0,1,1,1
-    label: Relative Gain
-    label1: ''
-    label10: ''''''
-    label2: ''''''
-    label3: ''''''
-    label4: ''''''
-    label5: ''''''
-    label6: ''''''
-    label7: ''''''
-    label8: ''''''
-    label9: ''''''
-    legend: 'True'
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    name: TX spectrum
-    nconnections: '1'
-    norm_window: 'False'
-    showports: 'False'
-    tr_chan: '0'
-    tr_level: '0.0'
-    tr_mode: qtgui.TRIG_MODE_FREE
-    tr_tag: '""'
-    type: complex
-    units: dB
-    update_time: '0.10'
-    width1: '1'
-    width10: '1'
-    width2: '1'
-    width3: '1'
-    width4: '1'
-    width5: '1'
-    width6: '1'
-    width7: '1'
-    width8: '1'
-    width9: '1'
-    wintype: window.WIN_BLACKMAN_hARRIS
-    ymax: '10'
-    ymin: '-120'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [1208, 588.0]
-    rotation: 0
-    state: disabled
-- name: tx_freq_sink_0
-  id: qtgui_freq_sink_x
-  parameters:
-    affinity: ''
-    alias: ''
-    alpha1: '1.0'
-    alpha10: '1.0'
-    alpha2: '1.0'
-    alpha3: '1.0'
-    alpha4: '1.0'
-    alpha5: '1.0'
-    alpha6: '1.0'
-    alpha7: '1.0'
-    alpha8: '1.0'
-    alpha9: '1.0'
-    autoscale: 'False'
-    average: '1.0'
-    axislabels: 'True'
-    bw: samp_rate
-    color1: '"blue"'
-    color10: '"dark blue"'
-    color2: '"red"'
-    color3: '"green"'
-    color4: '"black"'
-    color5: '"cyan"'
-    color6: '"magenta"'
-    color7: '"yellow"'
-    color8: '"dark red"'
-    color9: '"dark green"'
-    comment: ''
-    ctrlpanel: 'False'
-    fc: tx_center_freq2
-    fftsize: '1024'
-    freqhalf: 'True'
-    grid: 'False'
-    gui_hint: 1,1,1,1
-    label: Relative Gain
-    label1: ''
-    label10: ''''''
-    label2: ''''''
-    label3: ''''''
-    label4: ''''''
-    label5: ''''''
-    label6: ''''''
-    label7: ''''''
-    label8: ''''''
-    label9: ''''''
-    legend: 'True'
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    name: TX spectrum
-    nconnections: '1'
-    norm_window: 'False'
-    showports: 'False'
-    tr_chan: '0'
-    tr_level: '0.0'
-    tr_mode: qtgui.TRIG_MODE_FREE
-    tr_tag: '""'
-    type: complex
-    units: dB
-    update_time: '0.10'
-    width1: '1'
-    width10: '1'
-    width2: '1'
-    width3: '1'
-    width4: '1'
-    width5: '1'
-    width6: '1'
-    width7: '1'
-    width8: '1'
-    width9: '1'
-    wintype: window.WIN_BLACKMAN_hARRIS
-    ymax: '10'
-    ymin: '-120'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [1208, 1212.0]
-    rotation: 0
-    state: disabled
-- name: tx_mod_info
-  id: digital_gfsk_mod
-  parameters:
-    affinity: ''
-    alias: ''
-    bt: bt
-    comment: Fixed information-wave GFSK modulator.
-    do_unpack: 'True'
-    log: 'False'
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    samples_per_symbol: sps
-    sensitivity: 2*3.141592653589793*((info_bw/2)-(samp_rate/sps))/samp_rate
-    verbose: 'False'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [616, 580.0]
-    rotation: 0
-    state: disabled
-- name: tx_mod_info_0
-  id: digital_gfsk_mod
-  parameters:
-    affinity: ''
-    alias: ''
-    bt: bt
-    comment: Fixed information-wave GFSK modulator.
-    do_unpack: 'True'
-    log: 'False'
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    samples_per_symbol: sps
-    sensitivity: 2*3.141592653589793*((info_bw/2)-(samp_rate/sps))/samp_rate
-    verbose: 'False'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [616, 980.0]
-    rotation: 0
-    state: disabled
-- name: tx_mod_info_0_0
-  id: digital_gfsk_mod
-  parameters:
-    affinity: ''
-    alias: ''
-    bt: bt
-    comment: Fixed information-wave GFSK modulator.
-    do_unpack: 'True'
-    log: 'False'
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    samples_per_symbol: sps
-    sensitivity: 2*3.141592653589793*((info_bw/2)-(samp_rate/sps))/samp_rate
-    verbose: 'False'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [168, 1356.0]
-    rotation: 0
-    state: disabled
-- name: tx_mod_info_gate
-  id: blocks_multiply_const_vxx
-  parameters:
-    affinity: ''
-    alias: ''
-    comment: ''
-    const: tx_mod_info_en
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    type: complex
-    vlen: '1'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [800, 596.0]
-    rotation: 0
-    state: disabled
-- name: tx_mod_int1
-  id: digital_gfsk_mod
-  parameters:
-    affinity: ''
-    alias: ''
-    bt: bt
-    comment: Fixed level-1 interference GFSK modulator.
-    do_unpack: 'True'
-    log: 'False'
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    samples_per_symbol: sps
-    sensitivity: 2*3.141592653589793*((int1_bw/2)-(samp_rate/sps))/samp_rate
-    verbose: 'False'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [616, 676.0]
-    rotation: 0
-    state: disabled
-- name: tx_mod_int1_gate
-  id: blocks_multiply_const_vxx
-  parameters:
-    affinity: ''
-    alias: ''
-    comment: ''
-    const: tx_mod_int1_en
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    type: complex
-    vlen: '1'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [800, 692.0]
-    rotation: 0
-    state: disabled
-- name: tx_mod_int2
-  id: digital_gfsk_mod
-  parameters:
-    affinity: ''
-    alias: ''
-    bt: bt
-    comment: Fixed level-2 interference GFSK modulator.
-    do_unpack: 'True'
-    log: 'False'
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    samples_per_symbol: sps
-    sensitivity: 2*3.141592653589793*((int2_bw/2)-(samp_rate/sps))/samp_rate
-    verbose: 'False'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [616, 772.0]
-    rotation: 0
-    state: disabled
-- name: tx_mod_int2_gate
-  id: blocks_multiply_const_vxx
-  parameters:
-    affinity: ''
-    alias: ''
-    comment: ''
-    const: tx_mod_int2_en
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    type: complex
-    vlen: '1'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [800, 788.0]
-    rotation: 0
-    state: disabled
-- name: tx_mod_int3
-  id: digital_gfsk_mod
-  parameters:
-    affinity: ''
-    alias: ''
-    bt: bt
-    comment: Fixed level-3 interference GFSK modulator.
-    do_unpack: 'True'
-    log: 'False'
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    samples_per_symbol: sps
-    sensitivity: 2*3.141592653589793*((int3_bw/2)-(samp_rate/sps))/samp_rate
-    verbose: 'False'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [616, 876.0]
-    rotation: 0
-    state: disabled
-- name: tx_mod_int3_gate
-  id: blocks_multiply_const_vxx
-  parameters:
-    affinity: ''
-    alias: ''
-    comment: ''
-    const: tx_mod_int3_en
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    type: complex
-    vlen: '1'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [800, 892.0]
-    rotation: 0
-    state: disabled
-- name: tx_modulated_wave_add
-  id: blocks_add_xx
-  parameters:
-    affinity: ''
-    alias: ''
-    comment: ''
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    num_inputs: '4'
-    type: complex
-    vlen: '1'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [1024, 704.0]
-    rotation: 0
-    state: disabled
-- name: tx_waterfall_sink
-  id: qtgui_waterfall_sink_x
-  parameters:
-    affinity: ''
-    alias: ''
-    alpha1: '1.0'
-    alpha10: '1.0'
-    alpha2: '1.0'
-    alpha3: '1.0'
-    alpha4: '1.0'
-    alpha5: '1.0'
-    alpha6: '1.0'
-    alpha7: '1.0'
-    alpha8: '1.0'
-    alpha9: '1.0'
-    axislabels: 'True'
-    bw: samp_rate
-    color1: '0'
-    color10: '0'
-    color2: '0'
-    color3: '0'
-    color4: '0'
-    color5: '0'
-    color6: '0'
-    color7: '0'
-    color8: '0'
-    color9: '0'
-    comment: ''
-    fc: tx_center_freq1
-    fftsize: '1024'
-    freqhalf: 'True'
-    grid: 'False'
-    gui_hint: 0,0,1,1
-    int_max: '10'
-    int_min: '-140'
-    label1: ''
-    label10: ''
-    label2: ''
-    label3: ''
-    label4: ''
-    label5: ''
-    label6: ''
-    label7: ''
-    label8: ''
-    label9: ''
-    legend: 'True'
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    name: TX waterfall
-    nconnections: '1'
-    showports: 'False'
-    type: complex
-    update_time: '0.10'
-    wintype: window.WIN_BLACKMAN_hARRIS
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [1208, 484.0]
-    rotation: 0
-    state: disabled
-- name: tx_waterfall_sink_0
-  id: qtgui_waterfall_sink_x
-  parameters:
-    affinity: ''
-    alias: ''
-    alpha1: '1.0'
-    alpha10: '1.0'
-    alpha2: '1.0'
-    alpha3: '1.0'
-    alpha4: '1.0'
-    alpha5: '1.0'
-    alpha6: '1.0'
-    alpha7: '1.0'
-    alpha8: '1.0'
-    alpha9: '1.0'
-    axislabels: 'True'
-    bw: samp_rate
-    color1: '0'
-    color10: '0'
-    color2: '0'
-    color3: '0'
-    color4: '0'
-    color5: '0'
-    color6: '0'
-    color7: '0'
-    color8: '0'
-    color9: '0'
-    comment: ''
-    fc: tx_center_freq2
-    fftsize: '1024'
-    freqhalf: 'True'
-    grid: 'False'
-    gui_hint: 1,0,1,1
-    int_max: '10'
-    int_min: '-140'
-    label1: ''
-    label10: ''
-    label2: ''
-    label3: ''
-    label4: ''
-    label5: ''
-    label6: ''
-    label7: ''
-    label8: ''
-    label9: ''
-    legend: 'True'
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    name: TX waterfall
-    nconnections: '1'
-    showports: 'False'
-    type: complex
-    update_time: '0.10'
-    wintype: window.WIN_BLACKMAN_hARRIS
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [1208, 1108.0]
-    rotation: 0
-    state: disabled
-- name: tx_zmq_info_file_source
-  id: blocks_file_source
-  parameters:
-    affinity: ''
-    alias: ''
-    begin_tag: pmt.PMT_NIL
-    comment: Red Interf One
-    file: ''
-    length: '0'
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    offset: '0'
-    repeat: 'False'
-    type: complex
-    vlen: '1'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [0, 1436.0]
-    rotation: 0
-    state: disabled
-- name: tx_zmq_interfere_file_source
-  id: blocks_file_source
-  parameters:
-    affinity: ''
-    alias: ''
-    begin_tag: pmt.PMT_NIL
-    comment: Red Interf One
-    file: ''
-    length: '0'
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    offset: '0'
-    repeat: 'True'
-    type: complex
-    vlen: '1'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [0, 1540.0]
-    rotation: 0
-    state: disabled
-- name: tx_zmq_padding_file_source
-  id: blocks_file_source
-  parameters:
-    affinity: ''
-    alias: ''
-    begin_tag: pmt.PMT_NIL
-    comment: Red Interf One
-    file: ''
-    length: '0'
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    offset: '0'
-    repeat: 'True'
-    type: complex
-    vlen: '1'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [0, 1644.0]
-    rotation: 0
-    state: disabled
-- name: tx_zmq_stream_add
-  id: blocks_add_xx
-  parameters:
-    affinity: ''
-    alias: ''
-    comment: ''
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    num_inputs: '2'
-    type: complex
-    vlen: '1'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [256, 1608.0]
-    rotation: 0
-    state: disabled
 - name: xmlrpc_server
   id: xmlrpc_server
   parameters:
@@ -3353,52 +2488,6 @@ blocks:
     coordinate: [1384, 172.0]
     rotation: 0
     state: enabled
-- name: zmq_bits_in
-  id: zeromq_sub_source
-  parameters:
-    address: tcp://127.0.0.1:53101
-    affinity: ''
-    alias: ''
-    bind: 'False'
-    comment: ''
-    hwm: '-1'
-    key: ''
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    pass_tags: 'False'
-    timeout: '100'
-    type: byte
-    vlen: '1'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [328, 700.0]
-    rotation: 0
-    state: disabled
-- name: zmq_bits_in_0
-  id: zeromq_sub_source
-  parameters:
-    address: tcp://127.0.0.1:53102
-    affinity: ''
-    alias: ''
-    bind: 'False'
-    comment: ''
-    hwm: '-1'
-    key: ''
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    pass_tags: 'False'
-    timeout: '100'
-    type: byte
-    vlen: '1'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [328, 964.0]
-    rotation: 0
-    state: disabled
 - name: zmq_info_bits_out
   id: zeromq_pub_sink
   parameters:
@@ -3445,16 +2534,14 @@ blocks:
     state: enabled
 
 connections:
-- [analog_random_source_x_0, '0', tx_mod_info, '0']
-- [analog_random_source_x_0, '0', tx_mod_int1, '0']
-- [analog_random_source_x_0, '0', tx_mod_int2, '0']
-- [analog_random_source_x_0, '0', tx_mod_int3, '0']
-- [analog_random_source_x_0_0, '0', tx_mod_info_0_0, '0']
 - [blocks_sub_xx_0, '0', rx_interfere_symbol_sync, '0']
 - [blocks_sub_xx_0_0, '0', rx_info_symbol_sync, '0']
 - [nanosdr_source, '0', rx_raw_baseband_offset, '0']
 - [nanosdr_source, '0', rx_record_rotating_file_sink, '0']
-- [rx_info_agc, '0', rx_info_quad_demod, '0']
+- [rx_info_agc, '0', rx_info_diff_phasor, '0']
+- [rx_info_diff_phasor, '0', rx_info_phasor_sum, '0']
+- [rx_info_phasor_sum, '0', rx_info_phase, '0']
+- [rx_info_phase, '0', rx_info_demod_gain, '0']
 - [rx_info_bit_slicer, '0', zmq_info_bits_out, '0']
 - [rx_info_channel_filter_pre_sic, '0', rx_info_pre_sic_mag_squared, '0']
 - [rx_info_channel_filter_pre_sic, '0', sic_info_subtract, '0']
@@ -3464,16 +2551,16 @@ connections:
 - [rx_info_clean_power_eps, '0', rx_info_clean_power_db, '0']
 - [rx_info_clean_power_iir, '0', rx_info_clean_power_eps, '0']
 - [rx_info_demod_rail, '0', gui_rx_info_demod_time_sink, '0']
-- [rx_info_demod_rail, '0', rx_info_gaussian_filter, '0']
-- [rx_info_gaussian_filter, '0', blocks_sub_xx_0_0, '0']
-- [rx_info_gaussian_filter, '0', gui_rx_info_demod_time_sink, '1']
-- [rx_info_gaussian_filter, '0', rx_info_symbol_sync, '0']
-- [rx_info_gaussian_filter, '0', rx_raw_power_iir_0_0, '0']
+- [rx_info_demod_rail, '0', rx_info_symbol_filter, '0']
+- [rx_info_symbol_filter, '0', blocks_sub_xx_0_0, '0']
+- [rx_info_symbol_filter, '0', gui_rx_info_demod_time_sink, '1']
+- [rx_info_symbol_filter, '0', rx_info_symbol_sync, '0']
+- [rx_info_symbol_filter, '0', rx_raw_power_iir_0_0, '0']
 - [rx_info_pre_sic_mag_squared, '0', rx_info_pre_sic_power_iir, '0']
 - [rx_info_pre_sic_power_db, '0', gui_rx_power_time_sink, '2']
 - [rx_info_pre_sic_power_eps, '0', rx_info_pre_sic_power_db, '0']
 - [rx_info_pre_sic_power_iir, '0', rx_info_pre_sic_power_eps, '0']
-- [rx_info_quad_demod, '0', rx_info_demod_rail, '0']
+- [rx_info_demod_gain, '0', rx_info_demod_rail, '0']
 - [rx_info_symbol_sync, '0', gui_rx_info_eye_sink, '0']
 - [rx_info_symbol_sync, '0', gui_rx_info_symbol_time_sink, '0']
 - [rx_info_symbol_sync, '0', rx_info_bit_slicer, '0']
@@ -3534,37 +2621,6 @@ connections:
 - [sic_ref_shift_multiply, '0', sic_interfere_ref_freq_shift, '0']
 - [sic_shift_nco, '0', sic_interfere_ref_freq_shift, '1']
 - [sic_shift_nco, '0', sic_raw_freq_shift, '1']
-- [tx_file_source_legacy, '0', nanosdr_sink, '0']
-- [tx_file_source_legacy, '0', tx_freq_sink, '0']
-- [tx_file_source_legacy, '0', tx_waterfall_sink, '0']
-- [tx_file_throttle, '0', rx_raw_baseband_offset, '0']
-- [tx_mod_info, '0', tx_mod_info_gate, '0']
-- [tx_mod_info_0, '0', nanosdr_sink_0, '0']
-- [tx_mod_info_0, '0', tx_freq_sink_0, '0']
-- [tx_mod_info_0, '0', tx_waterfall_sink_0, '0']
-- [tx_mod_info_0_0, '0', rx_raw_baseband_offset, '0']
-- [tx_mod_info_0_0, '0', rx_record_rotating_file_sink, '0']
-- [tx_mod_info_gate, '0', tx_modulated_wave_add, '0']
-- [tx_mod_int1, '0', tx_mod_int1_gate, '0']
-- [tx_mod_int1_gate, '0', tx_modulated_wave_add, '1']
-- [tx_mod_int2, '0', tx_mod_int2_gate, '0']
-- [tx_mod_int2_gate, '0', tx_modulated_wave_add, '2']
-- [tx_mod_int3, '0', tx_mod_int3_gate, '0']
-- [tx_mod_int3_gate, '0', tx_modulated_wave_add, '3']
-- [tx_modulated_wave_add, '0', nanosdr_sink, '0']
-- [tx_modulated_wave_add, '0', tx_freq_sink, '0']
-- [tx_modulated_wave_add, '0', tx_waterfall_sink, '0']
-- [tx_zmq_info_file_source, '0', tx_file_throttle, '0']
-- [tx_zmq_interfere_file_source, '0', tx_file_throttle, '0']
-- [tx_zmq_interfere_file_source, '0', tx_zmq_stream_add, '0']
-- [tx_zmq_padding_file_source, '0', tx_file_throttle, '0']
-- [tx_zmq_padding_file_source, '0', tx_zmq_stream_add, '1']
-- [tx_zmq_stream_add, '0', tx_file_throttle, '0']
-- [zmq_bits_in, '0', tx_mod_info, '0']
-- [zmq_bits_in, '0', tx_mod_int1, '0']
-- [zmq_bits_in, '0', tx_mod_int2, '0']
-- [zmq_bits_in, '0', tx_mod_int3, '0']
-- [zmq_bits_in_0, '0', tx_mod_info_0, '0']
 
 metadata:
   file_format: 1

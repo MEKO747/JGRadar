@@ -14,6 +14,8 @@ import pty
 import struct
 import time
 
+import pytest
+
 from rmuc.coder import SerialFrameDecoder
 from rmuc.referee_frame import CMD_RADAR_POSITION, RadarPositionWriter, build_frame
 from rmuc.referee_link import RefereeSerialLink
@@ -159,12 +161,10 @@ def test_unplugged_cable_reports_failure_instead_of_raising():
         os.close(slave)
 
 
-def test_level_change_from_0x020e_is_published_once_through_the_runner_wiring():
-    """联合启动时 runner 读 0x020E，等级变化才发配置（重复等级不刷镜头）。"""
-    from types import SimpleNamespace
-
+@pytest.mark.parametrize("dual_vulnerability", [False, True])
+def test_runner_dispatches_referee_feedback_and_preserves_the_shared_serial(dual_vulnerability):
     from jg_radar.integration.level_sync import LevelSync
-    from tools.run_radio_vision import _open_referee_link
+    from tools.run_radio_vision import _open_referee_link, parse_args
 
     class FakeBridge:
         def __init__(self):
@@ -188,8 +188,9 @@ def test_level_change_from_0x020e_is_published_once_through_the_runner_wiring():
 
     master, slave = pty.openpty()
     bridge = FakeBridge()
-    args = SimpleNamespace(referee_serial=os.ttyname(slave), referee_baud=115_200,
-                           referee_level=True, referee_verify_key=True, team="red")
+    flags = ["--referee-dual-vulnerability"] if dual_vulnerability else []
+    args = parse_args(["--team", "red", "--radio-only", "--referee-serial", os.ttyname(slave),
+                       "--referee-level", "--referee-verify-key", *flags])
     link = _open_referee_link(args, bridge)
     try:
         os.write(master, radar_info_frame(3))
@@ -205,7 +206,29 @@ def test_level_change_from_0x020e_is_published_once_through_the_runner_wiring():
         assert wait_for(lambda: bridge.on_key("AbC123")), link.snapshot()
         frames = SerialFrameDecoder().feed(read_available(master, min_bytes=28))
         assert [frame.cmd_id for frame in frames] == [0x0301]
+        os.write(master, marking_frame(1))
+        os.write(master, build_frame(0x020E, b"\x11" + bytes(7)))
+        assert wait_for(lambda: len(bridge.infos) == 4), link.snapshot()
+        outbound = read_available(master, timeout=0.5, min_bytes=28)
+        if dual_vulnerability:
+            assert outbound[3] == 1  # 复用密钥验证后的串口帧序号
+            frames = SerialFrameDecoder().feed(outbound)
+            assert [(frame.cmd_id, frame.payload) for frame in frames] == [
+                (0x0301, bytes.fromhex("21010900808001") + bytes(12)),
+            ]
+        else:
+            assert outbound == b""
     finally:
         link.stop()
         os.close(master)
         os.close(slave)
+
+
+@pytest.mark.parametrize("flags", [[], ["--referee-serial", "/dev/ttyUSB0", "--protocol", "2026"]])
+def test_dual_vulnerability_requires_2027_and_a_referee_serial_port(flags, capsys):
+    from tools.run_radio_vision import parse_args
+
+    with pytest.raises(SystemExit):
+        parse_args(["--team", "red", "--check", "--referee-dual-vulnerability", *flags])
+    message = capsys.readouterr().err
+    assert "--referee-dual-vulnerability requires" in message
