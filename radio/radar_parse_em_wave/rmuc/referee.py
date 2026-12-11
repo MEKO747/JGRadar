@@ -40,8 +40,10 @@ RADAR_DECISION = 0x0121
 REFEREE_SERVER = 0x8080
 RADAR_IDS = {"red": 9, "blue": 109}
 KEY_VERIFY_COOLDOWN_S = 10.0
-# 比赛状态每秒下发一次，允许漏收一帧。
+# 比赛状态和标记反馈每秒下发一次，允许漏收一帧。
 MATCH_STATUS_MAX_AGE_S = 2.5
+MAX_DUAL_VULNERABILITY_REQUESTS = 2
+DUAL_VULNERABILITY_RETRY_S = 3.0
 
 MARKING_LEN = 2
 RADAR_INFO_LEN = 8
@@ -246,8 +248,8 @@ DECODERS = {
 }
 
 
-class RadarKeyReporter:
-    """比赛中经 0x0301/0x0121 向服务器验证收到的赛事密钥。"""
+class RadarDecisionReporter:
+    """经同一组 0x0121 状态字段请求双倍易伤或验证赛事密钥。"""
 
     def __init__(self, *, own_team: str, send: Callable[[int, bytes], bool],
                  clock: Callable[[], float] = time.monotonic) -> None:
@@ -255,31 +257,82 @@ class RadarKeyReporter:
         self._send = send
         self._clock = clock
         self._lock = Lock()
-        self._last_match_status = None
-        self._last_key = None
+        self._last_match_status: float | None = None
+        self._last_enemy_marking: float | None = None
+        self._last_key: str | None = None
         self._next_attempt = float("-inf")
+        self._vulnerability_count = 0
+        self._pending_vulnerability: tuple[int, float] | None = None
 
     def set_match_active(self, active: bool) -> None:
         with self._lock:
             self._last_match_status = self._clock() if active else None
             if not active:
+                self._last_enemy_marking = None
                 self._last_key = None
                 self._next_attempt = float("-inf")
+                self._vulnerability_count = 0
+                self._pending_vulnerability = None
+
+    def _match_is_current(self, now: float) -> bool:
+        return (self._last_match_status is not None
+                and now - self._last_match_status <= MATCH_STATUS_MAX_AGE_S)
+
+    def observe_marking(self, marking: MarkingProgress) -> None:
+        with self._lock:
+            now = self._clock()
+            self._last_enemy_marking = (
+                now if marking.enemy_vulnerable and self._match_is_current(now) else None
+            )
+
+    def observe_radar_info(self, info: RadarInfo) -> bool:
+        """收到本次 0x020E 后评估机会，返回是否写出了一次请求。"""
+        with self._lock:
+            now = self._clock()
+            chances = info.dual_vulnerability_chances
+            if not self._match_is_current(now) or not 0 <= chances <= MAX_DUAL_VULNERABILITY_REQUESTS:
+                return False
+            pending = self._pending_vulnerability
+            if pending is not None:
+                before, retry_at = pending
+                if info.enemy_dual_vulnerable or chances < before:
+                    self._pending_vulnerability = None
+                    return False
+                if now < retry_at:
+                    return False
+            if (not chances or info.enemy_dual_vulnerable or self._last_enemy_marking is None
+                    or now - self._last_enemy_marking > MATCH_STATUS_MAX_AGE_S):
+                return False
+
+            # 未确认时重发原计数，避免一次机会重复计数。下一次请求才加 1。
+            count = self._vulnerability_count + (1 if pending is None else 0)
+            if count > MAX_DUAL_VULNERABILITY_REQUESTS or not self._send_decision(count):
+                return False
+            self._vulnerability_count = count
+            self._pending_vulnerability = (
+                chances if pending is None else pending[0], self._clock() + DUAL_VULNERABILITY_RETRY_S
+            )
+            return True
 
     def report(self, key: str) -> bool:
         if len(key) != 6 or not key.isascii() or not key.isalnum():
             return False
         with self._lock:
             now = self._clock()
-            if (self._last_match_status is None
-                    or now - self._last_match_status > MATCH_STATUS_MAX_AGE_S
+            if (not self._match_is_current(now)
                     or now < self._next_attempt or key == self._last_key):
                 return False
-            # 两个自主决策计数和区域坐标均为 0，本帧仅请求密钥验证（类型 2）。
-            payload = struct.pack("<HHHBB6sBHH", RADAR_DECISION, self._radar_id,
-                                  REFEREE_SERVER, 0, 2, key.encode("ascii"), 0, 0, 0)
-            written = self._send(CMD_ROBOT_INTERACTION, payload)
+            written = self._send_decision(self._vulnerability_count, key=key)
             if written:
                 self._last_key = key
                 self._next_attempt = self._clock() + KEY_VERIFY_COOLDOWN_S
             return written
+
+    def _send_decision(self, vulnerability_count: int, *, key: str | None = None) -> bool:
+        key_type, key_bytes = (0, b"") if key is None else (2, key.encode("ascii"))
+        payload = struct.pack("<HHHBB6sBHH", RADAR_DECISION, self._radar_id,
+                              REFEREE_SERVER, vulnerability_count, key_type, key_bytes, 0, 0, 0)
+        return self._send(CMD_ROBOT_INTERACTION, payload)
+
+
+RadarKeyReporter = RadarDecisionReporter

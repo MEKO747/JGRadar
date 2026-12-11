@@ -44,11 +44,13 @@ def parse_args(argv=None):
     parser.add_argument("--referee-tx", action="store_true",
                         help=f"按 {DEFAULT_RATE_HZ:g}Hz 把融合结果发成 0x0305（雷达→服务器→选手端）")
     parser.add_argument("--referee-serial", default="",
-                        help="裁判系统串口，读取 0x0003/0x020C/0x020E 并共用坐标与密钥上行")
+                        help="裁判系统串口，读取比赛反馈并发送坐标和雷达自主决策")
     parser.add_argument("--referee-level", action="store_true",
                         help="用 0x020E 的加密等级驱动解调等级，并在变化时重发 /rmuc/demod_config")
     parser.add_argument("--referee-verify-key", action="store_true",
                         help="比赛中按 2027 协议向裁判服务器验证无线链路收到的密钥")
+    parser.add_argument("--referee-dual-vulnerability", action="store_true",
+                        help="按 2027 裁判反馈自动请求双倍易伤")
     parser.add_argument("--referee-baud", type=int, default=115200)
     parser.add_argument("--referee-rate-hz", type=float, default=DEFAULT_RATE_HZ,
                         help="发送频率，默认值取自 referee_tx.DEFAULT_RATE_HZ；协议上限 5Hz，写大了会被夹到 5")
@@ -66,10 +68,14 @@ def parse_args(argv=None):
         parser.error("--seconds must be finite and nonnegative")
     if not math.isfinite(args.input_latency) or args.input_latency < 0:
         parser.error("--input-latency must be finite and nonnegative")
-    if (args.referee_level or args.referee_verify_key) and not args.referee_serial:
-        parser.error("--referee-level and --referee-verify-key require --referee-serial")
-    if args.referee_verify_key and args.protocol != "2027":
-        parser.error("--referee-verify-key requires --protocol 2027")
+    if args.referee_level and not args.referee_serial:
+        parser.error("--referee-level requires --referee-serial")
+    for enabled, option in ((args.referee_verify_key, "--referee-verify-key"),
+                            (args.referee_dual_vulnerability, "--referee-dual-vulnerability")):
+        if enabled and not args.referee_serial:
+            parser.error(f"{option} requires --referee-serial")
+        if enabled and args.protocol != "2027":
+            parser.error(f"{option} requires --protocol 2027")
     if not args.config and not args.radio_only and not args.check:
         parser.error("live vision requires --config with real camera calibration and models")
     return args
@@ -110,7 +116,7 @@ def _build_referee_tx(args, writer):
 
 
 def _open_referee_link(args, bridge):
-    """裁判串口归 runner，同一 fd 用来读状态、写坐标和密钥验证。
+    """裁判串口归 runner，同一 fd 用来读状态、写坐标和发送自主决策。
 
     两个进程抢同一个串口在物理上不成立（读走字节、写没有同步），所以联合启动
     时接收节点完全不碰串口，只订阅 /rmuc/demod_config。
@@ -118,24 +124,28 @@ def _open_referee_link(args, bridge):
     if not args.referee_serial:
         return None
     _referee_package_path()
-    from rmuc.referee import RadarKeyReporter
+    from rmuc.referee import RadarDecisionReporter
     from rmuc.referee_link import RefereeSerialLink
 
     own_team = lambda: args.team[:1].upper()  # noqa: E731
+    reporter = None
+    if args.referee_verify_key or args.referee_dual_vulnerability:
+        reporter = RadarDecisionReporter(own_team=args.team,
+                                         send=lambda cmd, payload: link.send(cmd, payload))
 
     def on_marking(marking) -> None:
         bridge.publish_marking(marking, own_team=own_team())
+        if reporter is not None and args.referee_dual_vulnerability:
+            reporter.observe_marking(marking)
 
     def on_radar_info(info) -> None:
         bridge.publish_radar_info(info)
         # 等级变了就在**变化时**发一次配置：接收节点据此切 SDR，融合侧据此受理 0x0A01
         if args.referee_level:
             bridge.set_level(info.encryption_level)
+        if reporter is not None and args.referee_dual_vulnerability:
+            reporter.observe_radar_info(info)
 
-    reporter = None
-    if args.referee_verify_key:
-        reporter = RadarKeyReporter(own_team=args.team,
-                                    send=lambda cmd, payload: link.send(cmd, payload))
     link = RefereeSerialLink(
         args.referee_serial,
         args.referee_baud,
@@ -147,7 +157,7 @@ def _open_referee_link(args, bridge):
         warn=lambda message: print(json.dumps({"referee_serial_warning": message},
                                               ensure_ascii=False), flush=True),
     )
-    if reporter is not None:
+    if reporter is not None and args.referee_verify_key:
         bridge.on_key = reporter.report
     link.start()
     return link
@@ -227,6 +237,7 @@ def main(argv=None):
                           "interference_level": args.interference_level or (
                               "external" if args.referee_level else "1"),
                           "referee_verify_key": args.referee_verify_key,
+                          "referee_dual_vulnerability": args.referee_dual_vulnerability,
                           "referee_tx": referee,
                           "vision_configs": [str(p) for p in paths]}, ensure_ascii=False))
         return 0

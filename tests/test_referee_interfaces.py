@@ -181,3 +181,68 @@ def test_worker_round_trips_through_the_receiver_frame_decoder():
     payload = _radar_info_bytes(level=3)
     frames = SerialFrameDecoder().feed(_frame(CMD_RADAR_INFO, payload, seq=9))
     assert len(frames) == 1 and frames[0].cmd_id == CMD_RADAR_INFO
+def test_dual_vulnerability_waits_for_fresh_match_and_enemy_marking():
+    from rmuc.referee import RadarDecisionReporter
+
+    now = [100.0]
+    writes = []
+
+    def send(cmd, data):
+        writes.append((cmd, data))
+        return True
+
+    reporter = RadarDecisionReporter(own_team="red", send=send, clock=lambda: now[0])
+    available = decode_radar_info(_radar_info_bytes(chances=1))
+    assert not reporter.observe_radar_info(available)
+    reporter.set_match_active(True)
+    reporter.observe_marking(decode_marking(b"\x40\x00", own_team="R"))
+    assert not reporter.observe_radar_info(available)  # 只有己方特殊标识
+    reporter.observe_marking(decode_marking(b"\x01\x00", own_team="R"))
+    assert not reporter.observe_radar_info(decode_radar_info(_radar_info_bytes()))
+    assert not reporter.observe_radar_info(decode_radar_info(_radar_info_bytes(chances=1, enemy_dual=True)))
+    now[0] += 3.0
+    assert not reporter.observe_radar_info(available)
+    reporter.set_match_active(True)
+    assert not reporter.observe_radar_info(available)  # 旧标记已经过期
+    reporter.observe_marking(decode_marking(b"\x01\x00", own_team="R"))
+    assert reporter.observe_radar_info(available)
+    assert writes == [(0x0301, bytes.fromhex("21010900808001") + bytes(12))]
+
+
+def test_dual_vulnerability_reuses_unconfirmed_count_and_resets_between_rounds():
+    from rmuc.referee import RadarDecisionReporter
+
+    now = [100.0]
+    writes = []
+
+    def send(cmd, data):
+        writes.append((cmd, data))
+        return len(writes) > 1  # 首次串口写失败
+
+    reporter = RadarDecisionReporter(own_team="blue", send=send, clock=lambda: now[0])
+    marking = decode_marking(b"\x01\x00", own_team="B")
+    two_left = decode_radar_info(_radar_info_bytes(chances=2))
+    one_left = decode_radar_info(_radar_info_bytes(chances=1))
+    reporter.set_match_active(True)
+    reporter.observe_marking(marking)
+    assert not reporter.observe_radar_info(two_left)
+    assert reporter.observe_radar_info(two_left)
+    assert not reporter.observe_radar_info(two_left)
+
+    now[0] += 3.0
+    reporter.set_match_active(True)
+    reporter.observe_marking(marking)
+    assert reporter.observe_radar_info(two_left)  # 仍发 1，等待裁判确认
+    assert reporter.report("AbC123")
+    assert not reporter.observe_radar_info(decode_radar_info(_radar_info_bytes(chances=1, enemy_dual=True)))
+    assert reporter.observe_radar_info(one_left)
+    assert not reporter.observe_radar_info(decode_radar_info(_radar_info_bytes()))
+    assert not reporter.observe_radar_info(one_left)  # 本局已用尽两个编号
+
+    reporter.set_match_active(False)
+    reporter.set_match_active(True)
+    assert not reporter.observe_radar_info(one_left)  # 上一局标记已清空
+    reporter.observe_marking(marking)
+    assert reporter.observe_radar_info(one_left)
+    assert [data[6] for _, data in writes] == [1, 1, 1, 1, 2, 1]
+    assert writes[3] == (0x0301, bytes.fromhex("21016d0080800102") + b"AbC123" + bytes(5))
