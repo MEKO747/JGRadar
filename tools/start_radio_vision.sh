@@ -8,7 +8,7 @@ if [[ "${1:-}" != red && "${1:-}" != blue ]]; then
 fi
 team="$1"
 shift
-radio_install="$JG_ROOT/build/radio/install"
+radio_install="${JG_RADAR_RADIO_BUILD_DIR:-$JG_ROOT/build/radio}/install"
 runner_python="${JG_RADAR_PYTHON:-$JG_ROOT/.venv/bin/python}"
 with_rx=1
 runner_args=()

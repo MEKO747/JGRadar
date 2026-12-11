@@ -21,7 +21,7 @@ elif (($#)); then
   exit 2
 fi
 source "/opt/ros/${ROS_DISTRO:-jazzy}/setup.bash"
-radio_build="$JG_ROOT/build/radio"
+radio_build="${JG_RADAR_RADIO_BUILD_DIR:-$JG_ROOT/build/radio}"
 exec colcon --log-base "$radio_build/log" build \
   --base-paths "$JG_ROOT/radio/radar_parse_em_wave" \
   --build-base "$radio_build/build" --install-base "$radio_build/install" \
