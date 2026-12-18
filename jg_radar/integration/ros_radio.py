@@ -145,6 +145,10 @@ class RadioBridge:
         data["stamp_ns"] = self.node.get_clock().now().nanoseconds
         self.match_hp_pub.publish(String(data=json.dumps(data, allow_nan=False)))
 
+    def enemy_activity(self, *, now: float) -> dict[str, bool] | None:
+        with self._telemetry_lock:
+            return self._damage_ratio.enemy_activity(now=now)
+
     def _receive_config(self, msg):
         team = TEAM_NAMES.get(msg.team.strip().lower())
         level = msg.interference_level

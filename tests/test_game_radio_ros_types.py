@@ -98,6 +98,20 @@ def test_only_fresh_own_receiver_key_reaches_the_reporter():
     assert reported == ["ABC123"]
 
 
+def test_enemy_activity_uses_live_hp_and_resets_on_receiver_change():
+    bridge = make_bridge("blue")
+    receive = bridge._status_callback("hp")
+    receive(stamp(messages.RadarParseEmWave0A02RobotHp(
+        hero_hp=200, infantry3_hp=150, infantry4_hp=50), age_s=0.3))
+    receive(stamp(messages.RadarParseEmWave0A02RobotHp(
+        hero_hp=180, infantry3_hp=150, infantry4_hp=0)))
+    now = time.monotonic()
+    assert bridge.enemy_activity(now=now) == {"1": True, "3": False}
+    assert bridge.enemy_activity(now=now + 1.1) is None
+    bridge._receive_config(messages.RadarParseEmWaveDemodConfig(team="blue", interference_level=2))
+    assert bridge.enemy_activity(now=now) is None
+
+
 def test_2027_field_and_armor_reach_the_fusion_status_via_ros_messages(monkeypatch):
     receiver = RadarParseEmWaveRos2Bridge.__new__(RadarParseEmWaveRos2Bridge)
     monkeypatch.setattr(RadarParseEmWaveRos2Bridge, "_fill_header", lambda self, msg, frame: stamp(msg))

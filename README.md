@@ -13,3 +13,9 @@ bash tools/start_radio_vision.sh red --no-rx --check
 ```
 
 完整运行需要 GNU Radio、ROS 2、实际相机标定和模型。接收包默认使用 RMUC 2027 业务协议，回放 2026 录制时可指定 `--protocol 2026`。现有 GNU Radio 流图使用 2026 射频参数。
+
+## VS Code 开发容器
+
+用 VS Code 打开 JGRadar 目录，运行 **Dev Containers: Reopen in Container**。首次创建使用 Ubuntu 24.04 和 ROS 2 Jazzy，自动安装 Python 依赖并编译无线电接收包。初始化完成后可在容器终端运行 `bash tools/start_radio_vision.sh red --no-rx --check` 检查消息类型，无需连接硬件。
+
+容器的 Python 环境与接收包产物保存在容器用户目录，由 `JG_RADAR_PYTHON` 和 `JG_RADAR_RADIO_BUILD_DIR` 指定。修改接收包后可在容器中重新运行 `bash tools/build_radio.sh`。

@@ -113,6 +113,9 @@ def k_u_from_own_circle(radius_mm: float, a_plate_mm2: float) -> float | None:
 # ---------------------------------------------------------------------------
 # 伤害比 R_eta
 # ---------------------------------------------------------------------------
+RECENT_DAMAGE_S = 3.0
+
+
 class DamageRatio:
     """诊断窗口内的净掉血交换，按造成伤害一方的当前存活数归一。
 
@@ -149,9 +152,29 @@ class DamageRatio:
                 return
             if gap > self.max_gap_s:
                 samples.clear()
-        while samples and samples[0][0] < t - self.window_s:
+        # 双倍易伤使用独立的近期掉血窗口，诊断窗口可以更短。
+        keep_s = max(self.window_s, RECENT_DAMAGE_S) if samples is self._enemy else self.window_s
+        while samples and samples[0][0] < t - keep_s:
             samples.popleft()
         samples.append((t, dict(hp)))
+
+    def enemy_activity(self, *, now: float) -> dict[str, bool] | None:
+        """按角色返回存活对手近期是否掉血。None 表示缺少新鲜血量。"""
+        if not self._enemy or not 0 <= now - self._enemy[-1][0] <= self.max_gap_s:
+            return None
+        activity = {}
+        for role, current in self._enemy[-1][1].items():
+            if current <= 0:
+                continue
+            activity[role] = False
+            for stamp, hp in reversed(self._enemy):
+                if now - stamp > RECENT_DAMAGE_S or hp.get(role, 0) <= 0:
+                    break  # 复活前的掉血不计入本次交战
+                if hp[role] > current:
+                    activity[role] = True
+                    break
+                current = hp[role]
+        return activity
 
     def _summarize(self, samples: deque[tuple[float, dict[str, int]]],
                    now: float) -> tuple[int, int, int]:

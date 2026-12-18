@@ -27,5 +27,8 @@ MvSdkLog/
 .codex/
 .commandcode/
 
+# ---- 本地开发容器 ----
+/.devcontainer/
+
 # ---- 杂项 ----
 *.ses
