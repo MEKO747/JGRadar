@@ -181,6 +181,66 @@ def test_worker_round_trips_through_the_receiver_frame_decoder():
     payload = _radar_info_bytes(level=3)
     frames = SerialFrameDecoder().feed(_frame(CMD_RADAR_INFO, payload, seq=9))
     assert len(frames) == 1 and frames[0].cmd_id == CMD_RADAR_INFO
+
+
+@pytest.mark.parametrize("chances, seconds, marking, activity, should_send", [
+    (1, 200, 0x01, {"1": True}, False),  # 单台掉血也先留机会
+    (1, 200, 0x05, {"1": False, "3": False, "4": True}, False),
+    (1, 200, 0x05, {"1": False, "3": True}, True),
+    (1, 200, 0x05, {"1": True}, False),  # 3 号已阵亡
+    (1, 200, 0x05, None, False),
+    (1, 200, 0x0d, None, True),  # 无血量时等三台稳定标记
+    (2, 200, 0x05, {"1": False, "3": False}, True),
+    (2, 66, 0x01, None, False),
+    (2, 65, 0x01, None, True),
+    (1, 36, 0x01, None, False),
+    (1, 35, 0x01, None, True),
+    (1, 10, 0x01, {}, False),
+    (1, 0, 0x0d, None, False),
+])
+def test_dual_vulnerability_timing(chances, seconds, marking, activity, should_send):
+    from rmuc.referee import RadarDecisionReporter
+
+    now = [0.0]
+    reporter = RadarDecisionReporter(own_team="red", clock=lambda: now[0], send=lambda *_: True)
+    info = decode_radar_info(_radar_info_bytes(chances=chances))
+    for t in (0.0, 1.0):
+        now[0] = t
+        reporter.set_match_active(True, seconds)
+        reporter.observe_marking(decode_marking(marking.to_bytes(2, "little")))
+    assert reporter.observe_radar_info(info, enemy_activity=activity) is should_send
+
+
+def test_marking_must_stay_on_the_same_targets_and_survive_until_retry():
+    from rmuc.referee import RadarDecisionReporter
+
+    now = [0.0]
+    counts = []
+
+    def send(cmd, data):
+        counts.append(data[6])
+        return True
+
+    reporter = RadarDecisionReporter(own_team="blue", clock=lambda: now[0], send=send)
+    info = decode_radar_info(_radar_info_bytes(chances=2))
+
+    def observe(t, bits):
+        now[0] = t
+        reporter.set_match_active(True, 200)
+        reporter.observe_marking(decode_marking(bits.to_bytes(2, "little"), own_team="B"))
+        return reporter.observe_radar_info(info)
+
+    assert not observe(0.0, 0x05)
+    assert not observe(0.1, 0x05)  # 同一批次的重复帧
+    assert not observe(1.0, 0x0c)  # 1、3 变为 3、4
+    assert not observe(4.0, 0x0c)  # 断流后重新累计
+    assert observe(5.0, 0x0c)
+    assert not observe(8.0, 0x04)
+    assert not observe(9.0, 0x0c)
+    assert observe(10.0, 0x0c)
+    assert counts == [1, 1]
+
+
 def test_dual_vulnerability_waits_for_fresh_match_and_enemy_marking():
     from rmuc.referee import RadarDecisionReporter
 
@@ -194,7 +254,7 @@ def test_dual_vulnerability_waits_for_fresh_match_and_enemy_marking():
     reporter = RadarDecisionReporter(own_team="red", send=send, clock=lambda: now[0])
     available = decode_radar_info(_radar_info_bytes(chances=1))
     assert not reporter.observe_radar_info(available)
-    reporter.set_match_active(True)
+    reporter.set_match_active(True, 20)
     reporter.observe_marking(decode_marking(b"\x40\x00", own_team="R"))
     assert not reporter.observe_radar_info(available)  # 只有己方特殊标识
     reporter.observe_marking(decode_marking(b"\x01\x00", own_team="R"))
@@ -202,7 +262,7 @@ def test_dual_vulnerability_waits_for_fresh_match_and_enemy_marking():
     assert not reporter.observe_radar_info(decode_radar_info(_radar_info_bytes(chances=1, enemy_dual=True)))
     now[0] += 3.0
     assert not reporter.observe_radar_info(available)
-    reporter.set_match_active(True)
+    reporter.set_match_active(True, 17)
     assert not reporter.observe_radar_info(available)  # 旧标记已经过期
     reporter.observe_marking(decode_marking(b"\x01\x00", own_team="R"))
     assert reporter.observe_radar_info(available)
@@ -223,14 +283,14 @@ def test_dual_vulnerability_reuses_unconfirmed_count_and_resets_between_rounds()
     marking = decode_marking(b"\x01\x00", own_team="B")
     two_left = decode_radar_info(_radar_info_bytes(chances=2))
     one_left = decode_radar_info(_radar_info_bytes(chances=1))
-    reporter.set_match_active(True)
+    reporter.set_match_active(True, 30)
     reporter.observe_marking(marking)
     assert not reporter.observe_radar_info(two_left)
     assert reporter.observe_radar_info(two_left)
     assert not reporter.observe_radar_info(two_left)
 
     now[0] += 3.0
-    reporter.set_match_active(True)
+    reporter.set_match_active(True, 27)
     reporter.observe_marking(marking)
     assert reporter.observe_radar_info(two_left)  # 仍发 1，等待裁判确认
     assert reporter.report("AbC123")
@@ -240,7 +300,7 @@ def test_dual_vulnerability_reuses_unconfirmed_count_and_resets_between_rounds()
     assert not reporter.observe_radar_info(one_left)  # 本局已用尽两个编号
 
     reporter.set_match_active(False)
-    reporter.set_match_active(True)
+    reporter.set_match_active(True, 30)
     assert not reporter.observe_radar_info(one_left)  # 上一局标记已清空
     reporter.observe_marking(marking)
     assert reporter.observe_radar_info(one_left)

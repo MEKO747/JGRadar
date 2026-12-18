@@ -194,3 +194,20 @@ def test_both_hp_streams_must_be_fresh_and_reconnect_sets_a_new_baseline():
 def test_window_s_must_be_positive():
     with pytest.raises(ValueError):
         DamageRatio(window_s=0.0)
+
+
+def test_enemy_activity_uses_only_recent_damage_to_living_targets():
+    ratio = DamageRatio()
+    assert ratio.enemy_activity(now=0.0) is None
+    ratio.observe(0.0, enemy_hp={"1": 200, "3": 120, "4": 100, "7": 0})
+    ratio.observe(0.5, enemy_hp={"1": 180, "3": 0, "4": 110, "7": 0})
+    assert ratio.enemy_activity(now=0.5) == {"1": True, "4": False}
+    ratio.observe(1.0, enemy_hp={"1": 0, "3": 100, "4": 90})
+    ratio.observe(1.5, enemy_hp={"1": 200, "3": 100, "4": 90})
+    assert ratio.enemy_activity(now=1.5) == {"1": False, "3": False, "4": True}
+    for t in (2.5, 3.5, 4.5):
+        ratio.observe(t, enemy_hp={"1": 200, "3": 100, "4": 90})
+    assert ratio.enemy_activity(now=4.5) == {"1": False, "3": False, "4": False}
+    assert ratio.enemy_activity(now=5.6) is None
+    ratio.observe(6.0, enemy_hp={"1": 100})
+    assert ratio.enemy_activity(now=6.0) == {"1": False}

@@ -183,6 +183,9 @@ def test_runner_dispatches_referee_feedback_and_preserves_the_shared_serial(dual
         def publish_match_hp(self, hp):
             self.match_hp.append(hp)
 
+        def enemy_activity(self, *, now):
+            return None
+
         def set_level(self, level):
             return self._sync.set(level)
 
@@ -198,7 +201,7 @@ def test_runner_dispatches_referee_feedback_and_preserves_the_shared_serial(dual
         os.write(master, radar_info_frame(2))
         hp_payload = struct.pack("<12H", 420, 0, 280, 240, 0, 360, 0, 1500, 0, 1500, 0, 0)
         os.write(master, build_frame(0x0003, hp_payload, seq=2))
-        os.write(master, build_frame(0x0001, b"\x41" + bytes(10), seq=3))
+        os.write(master, build_frame(0x0001, struct.pack("<BHQ", 0x41, 286, 0), seq=3))
         assert wait_for(lambda: bridge.published_levels == [3, 2]), bridge.published_levels
         assert len(bridge.infos) == 3
         assert wait_for(lambda: len(bridge.match_hp) == 1), link.snapshot()
@@ -209,6 +212,11 @@ def test_runner_dispatches_referee_feedback_and_preserves_the_shared_serial(dual
         os.write(master, marking_frame(1))
         os.write(master, build_frame(0x020E, b"\x11" + bytes(7)))
         assert wait_for(lambda: len(bridge.infos) == 4), link.snapshot()
+        assert read_available(master, timeout=0.25) == b""  # 286 秒，低字节恰好是 30
+        os.write(master, build_frame(0x0001, struct.pack("<BHQ", 0x41, 30, 0), seq=4))
+        os.write(master, marking_frame(1))
+        os.write(master, build_frame(0x020E, b"\x11" + bytes(7)))
+        assert wait_for(lambda: len(bridge.infos) == 5), link.snapshot()
         outbound = read_available(master, timeout=0.5, min_bytes=28)
         if dual_vulnerability:
             assert outbound[3] == 1  # 复用密钥验证后的串口帧序号

@@ -44,6 +44,10 @@ KEY_VERIFY_COOLDOWN_S = 10.0
 MATCH_STATUS_MAX_AGE_S = 2.5
 MAX_DUAL_VULNERABILITY_REQUESTS = 2
 DUAL_VULNERABILITY_RETRY_S = 3.0
+DUAL_VULNERABILITY_DURATION_S = 30
+ENDGAME_MARGIN_S = 5
+# 0x020C 约 1 Hz，要求跨帧确认，忽略短时间内的重复帧。
+STABLE_MARKING_S = 0.75
 
 MARKING_LEN = 2
 RADAR_INFO_LEN = 8
@@ -258,17 +262,22 @@ class RadarDecisionReporter:
         self._clock = clock
         self._lock = Lock()
         self._last_match_status: float | None = None
-        self._last_enemy_marking: float | None = None
+        self._remaining_s: int | None = None
+        self._last_marking = float("-inf")
+        self._marked_since: dict[str, float] = {}
         self._last_key: str | None = None
         self._next_attempt = float("-inf")
         self._vulnerability_count = 0
         self._pending_vulnerability: tuple[int, float] | None = None
 
-    def set_match_active(self, active: bool) -> None:
+    def set_match_active(self, active: bool, remaining_s: int | None = None) -> None:
         with self._lock:
-            self._last_match_status = self._clock() if active else None
+            now = self._clock()
+            if not active or not self._match_is_current(now):
+                self._marked_since.clear()
+            self._last_match_status = now if active else None
+            self._remaining_s = remaining_s if active else None
             if not active:
-                self._last_enemy_marking = None
                 self._last_key = None
                 self._next_attempt = float("-inf")
                 self._vulnerability_count = 0
@@ -281,11 +290,42 @@ class RadarDecisionReporter:
     def observe_marking(self, marking: MarkingProgress) -> None:
         with self._lock:
             now = self._clock()
-            self._last_enemy_marking = (
-                now if marking.enemy_vulnerable and self._match_is_current(now) else None
-            )
+            if not self._match_is_current(now):
+                return
+            if now - self._last_marking > MATCH_STATUS_MAX_AGE_S:
+                self._marked_since.clear()
+            self._last_marking = now
+            # 0x020C 给出阵营前缀和角色号，血量表按角色号索引。
+            self._marked_since = {
+                slot[1:]: self._marked_since.get(slot[1:], now)
+                for slot in marking.enemy_vulnerable
+            }
 
-    def observe_radar_info(self, info: RadarInfo) -> bool:
+    def _worth_triggering(self, chances: int, now: float,
+                          enemy_activity: dict[str, bool] | None) -> bool:
+        if now - self._last_marking > MATCH_STATUS_MAX_AGE_S or self._remaining_s == 0:
+            return False
+        targets = set(self._marked_since)
+        if enemy_activity is not None:
+            targets.intersection_update(enemy_activity)  # 只计血量仍为正的目标
+
+        # 为每次 30 秒效果留足时间，再为串口反馈和重试预留 5 秒。
+        endgame_s = chances * DUAL_VULNERABILITY_DURATION_S + ENDGAME_MARGIN_S
+        if self._remaining_s is not None and self._remaining_s <= endgame_s:
+            return bool(targets)
+
+        stable = {role for role in targets
+                  if self._last_marking - self._marked_since[role] >= STABLE_MARKING_S}
+        if len(stable) < 2:
+            return False
+        if chances == MAX_DUAL_VULNERABILITY_REQUESTS:
+            return True
+        if enemy_activity is None:
+            return len(stable) >= 3
+        return any(enemy_activity[role] for role in stable)
+
+    def observe_radar_info(self, info: RadarInfo, *,
+                           enemy_activity: dict[str, bool] | None = None) -> bool:
         """收到本次 0x020E 后评估机会，返回是否写出了一次请求。"""
         with self._lock:
             now = self._clock()
@@ -300,8 +340,9 @@ class RadarDecisionReporter:
                     return False
                 if now < retry_at:
                     return False
-            if (not chances or info.enemy_dual_vulnerable or self._last_enemy_marking is None
-                    or now - self._last_enemy_marking > MATCH_STATUS_MAX_AGE_S):
+            if not chances or info.enemy_dual_vulnerable:
+                return False
+            if not self._worth_triggering(chances, now, enemy_activity):
                 return False
 
             # 未确认时重发原计数，避免一次机会重复计数。下一次请求才加 1。

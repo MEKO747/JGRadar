@@ -46,6 +46,7 @@ class RefereeWorker:
         on_marking: Callable[[MarkingProgress], None] | None = None,
         on_radar_info: Callable[[RadarInfo], None] | None = None,
         on_match_active: Callable[[bool], None] | None = None,
+        on_match_status: Callable[[bool, int], None] | None = None,
         on_match_hp: Callable[[MatchHp], None] | None = None,
         warn: Callable[[str], None] | None = None,
         close: Callable[[], None] | None = None,
@@ -56,6 +57,7 @@ class RefereeWorker:
         self._on_marking = on_marking
         self._on_radar_info = on_radar_info
         self._on_match_active = on_match_active
+        self._on_match_status = on_match_status
         self._on_match_hp = on_match_hp
         self._warn = warn or (lambda _message: None)
         self._decoder = SerialFrameDecoder(max_payload_len=200)
@@ -96,12 +98,16 @@ class RefereeWorker:
                 self._dispatch(decode_marking, frame, self._on_marking, own_team=True)
             elif frame.cmd_id == CMD_RADAR_INFO:
                 self._dispatch(decode_radar_info, frame, self._on_radar_info, own_team=False)
-            elif frame.cmd_id == CMD_GAME_STATUS and self._on_match_active is not None:
+            elif frame.cmd_id == CMD_GAME_STATUS:
                 if len(frame.payload) != 11:
                     self.rejected_frames += 1
                     continue
                 # 0x41: 高四位 4 表示进行中，低四位 1 表示超级对抗赛。
-                self._on_match_active(frame.payload[0] == 0x41)
+                active = frame.payload[0] == 0x41
+                if self._on_match_active is not None:
+                    self._on_match_active(active)
+                if self._on_match_status is not None:
+                    self._on_match_status(active, int.from_bytes(frame.payload[1:3], "little"))
             elif frame.cmd_id == CMD_MATCH_HP:
                 self._dispatch(decode_match_hp, frame, self._on_match_hp, own_team=False)
             else:

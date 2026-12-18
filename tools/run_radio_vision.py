@@ -50,7 +50,7 @@ def parse_args(argv=None):
     parser.add_argument("--referee-verify-key", action="store_true",
                         help="比赛中按 2027 协议向裁判服务器验证无线链路收到的密钥")
     parser.add_argument("--referee-dual-vulnerability", action="store_true",
-                        help="按 2027 裁判反馈自动请求双倍易伤")
+                        help="按稳定易伤目标、近期掉血、剩余机会和比赛倒计时自动请求双倍易伤")
     parser.add_argument("--referee-baud", type=int, default=115200)
     parser.add_argument("--referee-rate-hz", type=float, default=DEFAULT_RATE_HZ,
                         help="发送频率，默认值取自 referee_tx.DEFAULT_RATE_HZ；协议上限 5Hz，写大了会被夹到 5")
@@ -144,14 +144,14 @@ def _open_referee_link(args, bridge):
         if args.referee_level:
             bridge.set_level(info.encryption_level)
         if reporter is not None and args.referee_dual_vulnerability:
-            reporter.observe_radar_info(info)
+            reporter.observe_radar_info(info, enemy_activity=bridge.enemy_activity(now=time.monotonic()))
 
     link = RefereeSerialLink(
         args.referee_serial,
         args.referee_baud,
         on_marking=on_marking,
         on_radar_info=on_radar_info,
-        on_match_active=reporter.set_match_active if reporter is not None else None,
+        on_match_status=reporter.set_match_active if reporter is not None else None,
         on_match_hp=bridge.publish_match_hp,
         get_own_team=own_team,
         warn=lambda message: print(json.dumps({"referee_serial_warning": message},
